@@ -18,4 +18,4 @@ Setiap modul di workspace ini didokumentasikan berdasarkan kode sumber aktual ya
 | Modul | Sub-direktori | Provenance | Status |
 |---|---|---|---|
 | **IMU SPI (`blackbox_imu_spi` — ADXL345)** | [`imu-spi/`](./imu-spi/README.md) | Abraham *(pembagian dg Dzikra pending)* | `HISTORICAL / SUPERSEDED` (tersimpan di `imu_integration_workbench/`) |
-| **IMU I2C (`blackbox_imu_i2c` — MPU6050)** | [`imu-i2c/`](./imu-i2c/README.md) | Abraham *(pembagian dg Dzikra pending)* | `HISTORICAL / SUPERSEDED` (tersimpan di `imu_integration_workbench/`) |
+| **IMU I2C (`blackbox_imu_i2c` — MPU6050)** | [`imu-i2c/`](./imu-i2c/README.md) | Abraham & Dzikra *(atribusi & lisensi pending)* | `LEGACY_MOTION_ONLY` / `REQUIRES_AUTHORIZATION` (`imu_integration_workbench/`, `blackbox_imu/`) |

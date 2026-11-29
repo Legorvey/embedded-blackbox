@@ -295,7 +295,7 @@ idf.py build
 | `blackbox_adc_spi` (MCP3008) | **Planned Migration** | `PLANNED` (`PIC: TBD`) | Specs &amp; audit documented in `docs/modules/adc-spi/` |
 | `blackbox_power_i2c` (INA219) | **Planned Migration** | `PLANNED` (`PIC: TBD`) | Specs &amp; audit documented in `docs/modules/power-i2c/` |
 | `blackbox_core` | **Awaiting Source** | `PLANNED` (Trialdy) | Source not yet in workspace |
-| `blackbox_imu_spi` / `blackbox_imu_i2c` | **Historical Motion Baseline** | `SUPERSEDED (Local)` | Preserved untouched in `imu_integration_workbench/` |
+| `blackbox_imu_spi` / `blackbox_imu_i2c` | **Historical Motion Baseline** | `LEGACY_MOTION_ONLY (Local)` | Preserved untouched in `imu_integration_workbench/`, `blackbox_imu_sensors/` &amp; `blackbox_imu/` |
 | **All Physical Hardware** | **Hardware Verification** | **`UNVERIFIED ON HARDWARE`** | Blocked pending electrical safety &amp; pinout lock |
 
 ---
@@ -328,7 +328,7 @@ This repository is structured to be **100% self-contained** when downloaded via 
 | **Trialdy** | `blackbox_core` (500 Hz acquisition, buffers, Writer Task) + ConOps/SRS | `PLANNED` (source pending) |
 | **Fakih** | `blackbox_interface` (SoftAP, HTTP, LED, OLED adaptation) | `HARDENED (Workbench)` |
 | **Abraham** | Historical dual-IMU contributor; Power driver assignment `TBD` | `TBD` |
-| **Dzikra** | Power driver assignment (`MCP3008` / `INA219`) `TBD` | `TBD` |
+| **Dzikra** | Legacy MPU6050 I2C submission (`blackbox_imu/`) audited; Power driver (`MCP3008` / `INA219`) `TBD` | `LEGACY_MOTION_ONLY` / `TBD` |
 
 Development follows a three-branch Git workflow (`main`, `feat/blackbox-storage-hardening`, `feat/system-integration`) with PR review via [`.github/pull_request_template.md`](./.github/pull_request_template.md).
 
@@ -336,7 +336,7 @@ Development follows a three-branch Git workflow (`main`, `feat/blackbox-storage-
 
 ## Roadmap
 
-1. **Phase 12B — Safety Gate, Driver PICs &amp; `CSV v2`:** Resolve the 5 W resistor thermal hazard (&ge; `25 W` / current-limited supply), lock clamp topology &amp; driver owners, implement `CSV v2` Power in `blackbox_storage`, and build/host-test `blackbox_adc_spi` &amp; `blackbox_power_i2c`.
+1. **Phase 12B — Safety Gate, Driver PICs &amp; `CSV v2`:** Dzikra's `blackbox_imu/` audit &amp; `CSV v2` contract prep complete (Phase 12B.1); next resolve the 5 W resistor thermal hazard (&ge; `25 W` / current-limited supply), lock clamp topology &amp; driver owners, implement `CSV v2` Power in `blackbox_storage` (Phase 12B.2), and build/host-test `blackbox_adc_spi` &amp; `blackbox_power_i2c`.
 2. **Phase 12C — Core &amp; Interface Integration:** Integrate `blackbox_core` (`GPTimer` 500 Hz, static 48 KB buffers, Writer Task), adapt `blackbox_interface` JSON/OLED, and add `partitions.csv` (&ge; `1.5–2.0 MB` app).
 3. **Phase 12D — Hardware Bring-Up &amp; Jitter Measurement:** Execute `HW-01..HW-04` (bench AFE check, SD self-test, multimeter cross-check, logic-analyzer jitter verification).
 4. **Phase 12E — Safe Sag Demo &amp; Final QA:** Execute `HW-05..HW-06` and verify physical 1500-sample `.CSV` captures with CRC-32.

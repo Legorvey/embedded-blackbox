@@ -13,12 +13,12 @@ Jika terjadi perbedaan antar-dokumen, ikuti urutan otoritas berikut (tertinggi k
    - Storage kanonis: `components/blackbox_storage/include/blackbox_storage.h` & `components/blackbox_storage/blackbox_storage.c`
    - Entrypoint starter: `main/main.c`
    - Konfigurasi proyek: `CMakeLists.txt`, `sdkconfig.defaults`
-2. **Baseline Arsitektur & Audit Rekayasa Aktif (Phase 12A):**
+2. **Baseline Arsitektur & Audit Rekayasa Aktif (Phase 12A–12B.1):**
    - `docs/architecture/requirements-and-audit.md` (audit `FR-01`..`FR-08` & `NFR-01`..`NFR-07`, keselamatan 12V, determinisme 500 Hz, kontrak `CSV v2`)
-   - `docs/architecture/system-architecture.md`, `docs/architecture/data-contracts.md`, `docs/decisions/architecture-decision-records.md`
+   - `docs/architecture/system-architecture.md`, `docs/architecture/data-contracts.md` (rekonsiliasi `CSV v2` Phase 12B.1), `docs/decisions/architecture-decision-records.md`
 3. **Workbench Lokal (*Git-Ignored*, Belum Dipublikasikan ke Git):**
    - Interface & OLED hardened (lokal): `interface_integration_workbench/` (`blackbox_interface`, `bb_oled_ssd1306`; kiriman asli PlatformIO di `blackbox_interface/`)
-   - IMU hardened historis (lokal, *superseded*): `imu_integration_workbench/` (`blackbox_imu_spi`, `blackbox_imu_i2c`; kiriman asli di `blackbox_imu_sensors/`)
+   - IMU hardened historis (lokal, *superseded*): `imu_integration_workbench/` (`blackbox_imu_spi`, `blackbox_imu_i2c`; kiriman asli di `blackbox_imu_sensors/` dan `blackbox_imu/`)
 4. **Suite Uji & Log Bukti Terukur:**
    - Storage `v1` (tracked): `tests/test_blackbox_storage_host.c`, `evidence/phase11-reader-lease-host-test-log.txt` (`9/9` host test PASS), `evidence/build-and-test-log.txt` (clean build `205,056` B)
    - Interface workbench (lokal): `16/16` *mocked* host test PASS, build gabungan historis `920,076` B
@@ -35,7 +35,7 @@ Jika terjadi perbedaan antar-dokumen, ikuti urutan otoritas berikut (tertinggi k
 | `blackbox_power_i2c` (INA219) | **`TBD`** | *Belum ada direktori* | `PLANNED / NOT IMPLEMENTED` | Tidak ada |
 | `blackbox_interface` & `bb_oled_ssd1306` | **Fakih** (Terkonfirmasi) | `interface_integration_workbench/` (*local-only, git-ignored*) | `HARDENED (Workbench)` — butuh adaptasi JSON/OLED Power | `16/16` *mocked* host test PASS, build gabungan historis `920,076` B |
 | `blackbox_core` | **Trialdy** (Terkonfirmasi, sumber belum tersedia di workspace) | *Belum ada direktori* | `PLANNED / NOT IMPLEMENTED` | Tidak ada |
-| `blackbox_imu_spi` & `blackbox_imu_i2c` | **Abraham** *(pembagian dg **Dzikra** pending)* | `imu_integration_workbench/` (*local-only, git-ignored*) | `HISTORICAL / SUPERSEDED` (arsitektur Motion) | `9/9` *mocked* host test PASS |
+| `blackbox_imu_spi` & `blackbox_imu_i2c` | **Abraham** & **Dzikra** *(kepenulisan personal & lisensi pending)* | `imu_integration_workbench/` (*hardened*); asli di `blackbox_imu_sensors/` & `blackbox_imu/` (*local-only, git-ignored*) | `LEGACY_MOTION_ONLY` / `REQUIRES_AUTHORIZATION` (arsitektur Motion) | `9/9` *mocked* host test PASS (workbench) |
 
 > **Peringatan Kritis:** Salinan `blackbox_storage` lama di `blackbox_imu_sensors/components/blackbox_storage/` adalah salinan usang dan **dilarang** dipakai. Selalu gunakan `components/blackbox_storage/`.
 

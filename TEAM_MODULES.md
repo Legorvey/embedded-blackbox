@@ -26,13 +26,13 @@
 | **Trialdy** | **Terkonfirmasi** *(sumber belum tersedia di workspace)* | **Core (`blackbox_core`)** + penyusun ConOps & SRS *DC Power Glitch Blackbox* | *Belum ada kode sumber di workspace* |
 | **Fakih** | **Terkonfirmasi** | **Interface (`blackbox_interface`)** — SoftAP, HTTP, LED, & adaptasi telemetri Power / OLED | Asli di `blackbox_interface/`, *hardened* di `interface_integration_workbench/` *(git-ignored)* |
 | **Abraham** | **Driver Power `TBD`** *(Pengirim paket historis dual-IMU)* | Pengirim `blackbox_imu_spi` (ADXL345) & `blackbox_imu_i2c` (MPU6050) pada arsitektur Motion sebelumnya | Asli di `blackbox_imu_sensors/`, *hardened* di `imu_integration_workbench/` *(git-ignored, superseded)* |
-| **Dzikra** | **Belum Terkonfirmasi (`TBD`)** | Penugasan pada driver Power baru (`blackbox_adc_spi` / `blackbox_power_i2c`) masih menunggu konfirmasi tim | *Belum ada file terpisah di workspace* |
+| **Dzikra** | **Audit `blackbox_imu/` Selesai (Power PIC `TBD`)** | Mengirim `blackbox_imu/` (driver MPU6050 I2C `LEGACY_MOTION_ONLY`; `.c`/`.h` identik dg `blackbox_imu_sensors/`). Penugasan driver Power (`blackbox_adc_spi` / `blackbox_power_i2c`) & kepenulisan/lisensi masih `TBD` | Asli di `blackbox_imu/` *(local-only, git-ignored)* |
 
 ---
 
 ## 3. Catatan Aset Lokal (*Git-Ignored*) & Integrasi
 
-- Direktori `blackbox_imu_sensors/`, `blackbox_interface/`, `imu_integration_workbench/`, dan `interface_integration_workbench/` tetap disimpan secara lokal (*git-ignored*) tanpa dihapus atau di-commit ke Git sebelum ada izin publikasi tertulis.
+- Direktori `blackbox_imu/`, `blackbox_imu_sensors/`, `blackbox_interface/`, `imu_integration_workbench/`, dan `interface_integration_workbench/` tetap disimpan secara lokal (*git-ignored*) tanpa dihapus atau di-commit ke Git sebelum ada izin publikasi tertulis.
 - Salinan lama `blackbox_imu_sensors/components/blackbox_storage/` **dilarang** digunakan; satu-satunya Storage kanonis berada di [`components/blackbox_storage/`](./components/blackbox_storage/README.md).
 - Seluruh pin GPIO dan ketersediaan fisik hardware (ESP32-S3, MCP3008, INA219, microSD, SSD1306, *test-rig* 12V) masih **`TBD` / `UNVERIFIED ON HARDWARE`**.
 - Detail audit `FR-01`..`FR-08`, `NFR-01`..`NFR-07`, dan gerbang keselamatan resistor 5 W tersedia di [`docs/architecture/requirements-and-audit.md`](./docs/architecture/requirements-and-audit.md).

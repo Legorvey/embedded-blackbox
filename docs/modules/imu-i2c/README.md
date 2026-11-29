@@ -2,8 +2,8 @@
 
 > **Catatan Historis (*Superseded Architecture*):** Modul ini merupakan bagian dari arsitektur sebelumnya (*Motion Event Black Box*). Untuk arsitektur aktif **DC Power Glitch Blackbox**, peran sensor I2C beralih ke [`../power-i2c/README.md`](../power-i2c/README.md) (INA219). Kode *hardened* ini tetap dipertahankan di workbench lokal sebagai referensi pola `existing_bus` I2C ESP-IDF v5.4.4.
 
-- **Provenance:** Dikirim oleh **Abraham** (`blackbox_imu_sensors/components/blackbox_imu_i2c/`), di-hardening di `imu_integration_workbench/components/blackbox_imu_i2c/include/blackbox_imu_i2c.h` *(local-only, git-ignored)*. Pembagian aktual dengan **Dzikra** masih *pending*.
-- **Status:** `HARDENED (Workbench)` â€” `9/9` host *mocked test* + ELF link ESP-IDF `v5.4.4`; **`UNVERIFIED ON HARDWARE`**.
+- **Provenance:** Dikirim oleh **Abraham** (`blackbox_imu_sensors/components/blackbox_imu_i2c/`) dan **Dzikra** (`blackbox_imu/` — `.c`/`.h` identik bit-per-bit, `CMakeLists.txt` memakai `REQUIRES driver esp_timer`), di-hardening di `imu_integration_workbench/components/blackbox_imu_i2c/` *(local-only, git-ignored)*. Kepenulisan personal & izin publikasi masih *pending*.
+- **Status:** `LEGACY_MOTION_ONLY` / `REQUIRES_AUTHORIZATION` (workbench `HARDENED`: `9/9` host *mocked test* + ELF link ESP-IDF `v5.4.4`; **`UNVERIFIED ON HARDWARE`**).
 
 ## API Publik (`blackbox_imu_i2c.h`)
 

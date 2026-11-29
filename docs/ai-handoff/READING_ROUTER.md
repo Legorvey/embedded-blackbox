@@ -1,6 +1,6 @@
 ﻿# READING_ROUTER.md — Peta Bacaan Hemat Konteks untuk AI
 
-> **Arsitektur Aktif:** **DC Power Glitch Blackbox** (Phase 12A). Arsitektur sebelumnya (*Motion Event Black Box*) telah berstatus historis (*superseded*).
+> **Arsitektur Aktif:** **DC Power Glitch Blackbox** (Phase 12B.1). Arsitektur sebelumnya (*Motion Event Black Box*) telah berstatus historis (*superseded*).
 
 Gunakan tabel ini untuk membaca **hanya berkas minimum yang diperlukan** sesuai pertanyaan pengguna.
 
