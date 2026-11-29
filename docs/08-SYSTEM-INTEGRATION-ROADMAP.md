@@ -1,7 +1,7 @@
 # 08 — Roadmap Integrasi Sistem (Phase 7 – Phase 15)
 
 > **Status Dokumen:** Rencana kerja terkendali untuk evolusi bertahap repositori ini menjadi firmware terpadu **Embedded Event Black Box** (ESP32-S3 / ESP-IDF `v5.4.4` / FreeRTOS).  
-> **Catatan Status Jujur:** Hanya **Phase 7** yang sedang dijalankan saat dokumen ini dibuat. **Phase 8 hingga Phase 15 berstatus `PLANNED / NOT COMPLETE`** dan dapat disesuaikan sewaktu-waktu ketika kode `blackbox_core`, konfirmasi kepemilikan sensor, atau spesifikasi board ESP32-S3 fisik diterima.
+> **Catatan Status Jujur:** **Phase 7** telah selesai (`PASS`). **Phase 8** berstatus **`PARTIAL`** (audit teknis & verifikasi build/test terisolasi di luar repositori publik selesai, sedangkan impor kode ke `components/` menunggu izin publikasi & atribusi kontributor). **Phase 9 hingga Phase 15 tetap berstatus `PLANNED / NOT COMPLETE`**.
 
 ---
 
@@ -9,7 +9,7 @@
 
 ```mermaid
 flowchart LR
-    P7["Phase 7\nMonorepo Prep\n[AKTIF]"] --> P8["Phase 8\nIMU Drivers\n[PLANNED]"]
+    P7["Phase 7\nMonorepo Prep\n[PASS]"] --> P8["Phase 8\nIMU Drivers\n[PARTIAL]"]
     P8 --> P9["Phase 9\nInterface Compat\n[PLANNED]"]
     P9 --> P10["Phase 10\nInterface Features\n[PLANNED]"]
     P10 --> P11["Phase 11\nHW & Config Align\n[PLANNED]"]
@@ -25,7 +25,7 @@ Rujukan pendamping: [`../TEAM_MODULES.md`](../TEAM_MODULES.md), [`../TEAM_HANDOF
 
 ## Rincian Setiap Fase Integrasi
 
-### Phase 7 — Persiapan Monorepo & Baseline Git (*Monorepo Preparation*) `[IN PROGRESS]`
+### Phase 7 — Persiapan Monorepo & Baseline Git (*Monorepo Preparation*) `[PASS]`
 
 - **Tujuan (*Objective*):** Menyiapkan arsitektur Git (`feat/system-integration` di atas `feat/blackbox-storage-hardening`), memelihara kebersihan repositori publik, mendokumentasikan sumber kanonis tiap modul, dan menyusun roadmap integrasi tanpa menyentuh implementasi `blackbox_storage` maupun file kontributor eksternal.
 - **Input:** Repositori `embedded-blackbox-storage-starter/` (HEAD `04eb57d`), hasil audit Phase 6 pada paket eksternal `blackbox_imu_sensors/` dan `blackbox_interface/`, serta [`../TEAM_HANDOFF.md`](../TEAM_HANDOFF.md).
@@ -41,7 +41,9 @@ Rujukan pendamping: [`../TEAM_MODULES.md`](../TEAM_MODULES.md), [`../TEAM_HANDOF
 
 ---
 
-### Phase 8 — Integrasi Driver Sensor IMU (*IMU Driver Integration*) `[PLANNED]`
+### Phase 8 — Integrasi Driver Sensor IMU (*IMU Driver Integration*) `[PARTIAL — Audit & Build Terisolasi PASS; Impor Tertunda Izin]`
+
+> Rincian teknis audit register, temuan cacat, verifikasi build ESP-IDF `v5.4.4` terisolasi, dan hasil host test *mocked* dicatat di [`09-IMU-DRIVER-INTEGRATION.md`](09-IMU-DRIVER-INTEGRATION.md).
 
 - **Tujuan (*Objective*):** Mengimpor komponen `blackbox_imu_spi` (ADXL345) dan `blackbox_imu_i2c` (MPU6050) ke `components/` secara bersih tanpa menimpa `blackbox_storage`, lalu memverifikasi kompilasinya pada ESP-IDF `v5.4.4`.
 - **Input:** Sumber kanonis eksternal `blackbox_imu_sensors/components/blackbox_imu_spi/` dan `blackbox_imu_sensors/components/blackbox_imu_i2c/` (hanya dua folder komponen ini).

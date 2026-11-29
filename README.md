@@ -517,6 +517,7 @@ embedded-blackbox-storage-starter/
 | [`TEAM_HANDOFF.md`](TEAM_HANDOFF.md) | **Seluruh anggota tim** (`Core`, `SPI`, `Interface`, Ketua) | **Pintu masuk utama serah terima:** status, file integrasi, peta bacaan per peran, syarat modul, & langkah lanjutan |
 | [`TEAM_MODULES.md`](TEAM_MODULES.md) | **Seluruh anggota tim & koordinator integrasi** | **Inventaris lima modul tim:** kepemilikan terkonfirmasi vs belum, sumber kanonis, & urutan impor monorepo |
 | [`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`](docs/08-SYSTEM-INTEGRATION-ROADMAP.md) | **Ketua tim, integrator, & semua pemilik modul** | **Roadmap integrasi bertahap (Phase 7–15)** beserta matriks 18 blocker integrasi terbuka |
+| [`docs/09-IMU-DRIVER-INTEGRATION.md`](docs/09-IMU-DRIVER-INTEGRATION.md) | **Tim IMU, `Core`, & koordinator integrasi** | **Audit teknis dual-IMU (`ADXL345` & `MPU6050`),** verifikasi build terisolasi ESP-IDF `v5.4.4`, & gerbang izin kontributor |
 | [`START_HERE.md`](START_HERE.md) | Pemilik komponen & kontributor baru | Urutan langkah mempelajari repositori & aturan Git lokal |
 | [`docs/06-BELAJAR-STORAGE.md`](docs/06-BELAJAR-STORAGE.md) | **Pemula / Presentasi Mahasiswa** | Penjelasan ramah pemula: SPI, SDSPI, FATFS, VFS, `.TMP -> .CSV`, & FreeRTOS |
 | [`components/blackbox_storage/README.md`](components/blackbox_storage/README.md) | Pengembang komponen | Ringkasan API publik, skema CSV `v1`, provenance upstream, & batasan teknis |

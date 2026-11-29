@@ -44,8 +44,8 @@ Branch `feat/system-integration` dibuat langsung dari tip branch `feat/blackbox-
 | Modul | Ada di Repo Git Ini? | File Diterima (Workspace Eksternal) | File Diinspeksi | Build ESP-IDF `v5.4.4` | Hardware Fisik (`esp32s3`) | Integrasi Sistem |
 |---|---|---|---|---|---|---|
 | **`blackbox_storage`** | **YA** | **YA** | **YA** | **PASS** *(0 warnings)* + **8/8 host test** | **`UNVERIFIED ON HARDWARE`** | **`PENDING`** |
-| **`blackbox_imu_spi`** *(ADXL345)* | **BELUM** *(Phase 8)* | **YA** | **YA** | **BELUM DIVERIFIKASI** | **BELUM** | **BELUM** |
-| **`blackbox_imu_i2c`** *(MPU6050)* | **BELUM** *(Phase 8)* | **YA** | **YA** | **BELUM DIVERIFIKASI** | **BELUM** | **BELUM** |
+| **`blackbox_imu_spi`** *(ADXL345)* | **BELUM** *(tertunda gerbang izin Phase 8)* | **YA** | **YA** *(terisolasi)* | **PASS TERISOLASI** *(compile+link IDF `v5.4.4` & 5/5 mocked host test di luar repo publik)* | **BELUM** | **BELUM** |
+| **`blackbox_imu_i2c`** *(MPU6050)* | **BELUM** *(tertunda gerbang izin Phase 8)* | **YA** | **YA** *(terisolasi)* | **PASS TERISOLASI** *(compile+link IDF `v5.4.4` & 5/5 mocked host test di luar repo publik; 2 bug skala/self-test dicatat)* | **BELUM** | **BELUM** |
 | **`blackbox_interface`** *(SoftAP/HTTP/OLED)* | **BELUM** *(Phase 9–10)* | **YA** | **YA** | **BELUM** *(artefak lokal memakai PlatformIO IDF `6.1.0`)* | **BELUM** | **BELUM** |
 | **`blackbox_core`** *(Trialdy)* | **BELUM** *(Phase 12)* | **TIDAK** | **TIDAK** | **BELUM** | **BELUM** | **BELUM** |
 | **Kontribusi Dzikra** | **BELUM** | **TIDAK** | **TIDAK** | **BELUM** | **BELUM** | **BELUM** |
@@ -95,8 +95,8 @@ embedded-blackbox/                              (Saat ini di lokal: embedded-bla
 
 ### Urutan Impor Terkendali
 
-1. **Phase 7 (Fase Ini):** Siapkan branch integrasi `feat/system-integration`, kebersihan `.gitignore`, `TEAM_MODULES.md`, dan [`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`](docs/08-SYSTEM-INTEGRATION-ROADMAP.md) sambil menjaga baseline `blackbox_storage` 100% utuh.
-2. **Phase 8:** Impor `blackbox_imu_spi` dan `blackbox_imu_i2c` saja, lalu uji build di ESP-IDF `v5.4.4`.
+1. **Phase 7 (Selesai):** Branch integrasi `feat/system-integration`, kebersihan `.gitignore`, `TEAM_MODULES.md`, dan [`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`](docs/08-SYSTEM-INTEGRATION-ROADMAP.md) sambil menjaga baseline `blackbox_storage` 100% utuh.
+2. **Phase 8 (`PARTIAL` — lihat [`docs/09-IMU-DRIVER-INTEGRATION.md`](docs/09-IMU-DRIVER-INTEGRATION.md)):** Audit teknis, uji host *mocked*, dan build/link ESP-IDF `v5.4.4` terisolasi di luar repo publik telah **PASS**; impor ke `components/` dan hardening ditunda hingga izin publikasi & atribusi Abraham/Dzikra terkonfirmasi.
 3. **Phase 9:** Impor kerangka komponen `blackbox_interface` dan selaraskan dari PlatformIO/IDF `6.1.0` ke ESP-IDF `v5.4.4`.
 4. **Phase 10:** Selesaikan fitur `blackbox_interface` (driver OLED fisik via `i2c_master`, endpoint listing/download terhubung ke `blackbox_storage` sesuai aturan `vfs_fat.c`).
 5. **Phase 11:** Kunci konfigurasi hardware (varian board ESP32-S3, peta GPIO, kepemilikan `SPI2_HOST`/`SPI3_HOST` & `I2C_NUM_0`, `CONFIG_FREERTOS_HZ=1000`, `CONFIG_FATFS_FS_LOCK=16`, ukuran Flash & tabel partisi).
