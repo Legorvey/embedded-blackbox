@@ -41,9 +41,10 @@ Pilih jalur tercepat sesuai peran dan tujuan Anda:
 | **Pengembang Kode** | [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md) · [`docs/02-KONTRAK-INTEGRASI.md`](docs/02-KONTRAK-INTEGRASI.md) · [`AGENTS.md`](AGENTS.md) | Menelusuri alur eksekusi `blackbox_storage.c`, kontrak memori/mutex, & aturan kerja |
 | **Belajar Berbantuan AI** | [`AI_CONTEXT.md`](AI_CONTEXT.md) · [`AI_PROMPTS.md`](AI_PROMPTS.md) | Mengunggah repositori/ZIP ke asisten AI agar langsung paham konteks tanpa riwayat chat |
 
-#### Belajar Menggunakan AI (Dari Arsip ZIP)
-1. Di GitHub, pilih branch **`feat/system-integration`** (untuk dokumentasi edukatif terbaru; branch `main` hanya memuat revisi baseline awal) lalu klik **Code → Download ZIP**.
-2. Unggah berkas `.zip` tersebut ke asisten AI yang mendukung inspeksi arsip. *(Catatan: tidak semua layanan AI mendukung pembacaan `.zip` secara langsung; jika tidak didukung, ekstrak ZIP terlebih dahulu lalu unggah `AI_CONTEXT.md`, `README.md`, `components/blackbox_storage/include/blackbox_storage.h`, `components/blackbox_storage/blackbox_storage.c`, dan `main/main.c`.)*
+#### Belajar Menggunakan AI (Melalui Fitur Native `Download ZIP` GitHub)
+Repositori ini dirancang mandiri (*self-contained*) sehingga tidak perlu mengunduh arsip terpisah; gunakan langsung fitur bawaan GitHub:
+1. Di halaman repositori GitHub, pilih branch yang diinginkan (pilih **`feat/system-integration`** untuk dokumentasi edukatif terbaru, karena branch `main` hanya memuat revisi baseline awal), lalu klik **Code → Download ZIP**.
+2. Unggah berkas `.zip` hasil unduhan tersebut ke asisten AI yang mendukung inspeksi arsip. *(Catatan: tidak semua layanan AI mendukung pembacaan `.zip` secara langsung; jika tidak didukung, ekstrak ZIP terlebih dahulu lalu unggah `AI_CONTEXT.md`, `README.md`, `components/blackbox_storage/include/blackbox_storage.h`, `components/blackbox_storage/blackbox_storage.c`, dan `main/main.c`.)*
 3. Salin *prompt* siap pakai berbahasa Indonesia dari [`AI_PROMPTS.md`](AI_PROMPTS.md) untuk mulai belajar dari nol, bedah kode, kuis lisan, atau persiapan presentasi.
 
 ---
