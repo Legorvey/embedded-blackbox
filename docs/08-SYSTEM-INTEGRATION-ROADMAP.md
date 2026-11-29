@@ -1,7 +1,7 @@
 # 08 — Roadmap Integrasi Sistem (Phase 7 – Phase 15)
 
 > **Status Dokumen:** Rencana kerja terkendali untuk evolusi bertahap repositori ini menjadi firmware terpadu **Embedded Event Black Box** (ESP32-S3 / ESP-IDF `v5.4.4` / FreeRTOS).  
-> **Catatan Status Jujur:** **Phase 7** telah selesai (`PASS`). **Phase 8** berstatus **`PARTIAL`** (audit teknis & verifikasi build/test terisolasi di luar repositori publik selesai, sedangkan impor kode ke `components/` menunggu izin publikasi & atribusi kontributor). **Phase 9 hingga Phase 15 tetap berstatus `PLANNED / NOT COMPLETE`**.
+> **Catatan Status Jujur:** **Phase 7** telah selesai (`PASS`). **Phase 8 / 8B** berstatus **`PARTIAL`** (hardening kedua driver IMU, suite uji regresi host *mocked* `9/9 PASS`, dan build/link ESP-IDF `v5.4.4` `esp32s3` selesai di workbench persisten `../imu_integration_workbench/`, sedangkan impor kode ke `components/` repositori publik tetap menunggu izin publikasi & atribusi kontributor). **Phase 9 hingga Phase 15 tetap berstatus `PLANNED / NOT COMPLETE`**.
 
 ---
 
@@ -41,9 +41,9 @@ Rujukan pendamping: [`../TEAM_MODULES.md`](../TEAM_MODULES.md), [`../TEAM_HANDOF
 
 ---
 
-### Phase 8 — Integrasi Driver Sensor IMU (*IMU Driver Integration*) `[PARTIAL — Audit & Build Terisolasi PASS; Impor Tertunda Izin]`
+### Phase 8 / 8B — Integrasi & Hardening Driver Sensor IMU (*IMU Driver Integration*) `[PARTIAL — Hardening & Build Workbench PASS; Impor Tertunda Izin]`
 
-> Rincian teknis audit register, temuan cacat, verifikasi build ESP-IDF `v5.4.4` terisolasi, dan hasil host test *mocked* dicatat di [`09-IMU-DRIVER-INTEGRATION.md`](09-IMU-DRIVER-INTEGRATION.md).
+> Rincian perbaikan cacat sebelum-vs-sesudah, suite regresi host `9/9 PASS`, verifikasi build/ELF ESP-IDF `v5.4.4`, serta lokasi workbench persisten (`../../imu_integration_workbench/`) dicatat di [`09-IMU-DRIVER-INTEGRATION.md`](09-IMU-DRIVER-INTEGRATION.md).
 
 - **Tujuan (*Objective*):** Mengimpor komponen `blackbox_imu_spi` (ADXL345) dan `blackbox_imu_i2c` (MPU6050) ke `components/` secara bersih tanpa menimpa `blackbox_storage`, lalu memverifikasi kompilasinya pada ESP-IDF `v5.4.4`.
 - **Input:** Sumber kanonis eksternal `blackbox_imu_sensors/components/blackbox_imu_spi/` dan `blackbox_imu_sensors/components/blackbox_imu_i2c/` (hanya dua folder komponen ini).
