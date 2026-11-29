@@ -2,7 +2,7 @@
 
 > **Untuk pemilik komponen `blackbox_storage`.** Repositori ini (`https://github.com/Legorvey/embedded-blackbox.git`) sudah berisi implementasi komponen `components/blackbox_storage/`, suite pengujian host/cross-compile di `tests/`, bukti verifikasi di `evidence/`, serta dokumentasi teknis di `docs/`. Firmware telah **lulus full build ESP-IDF `v5.4.4` (`esp32s3`)**, namun tetap jaga kejujuran status pengujian: **jangan mengklaim pengujian hardware microSD fisik sudah lulus sebelum benar-benar dijalankan pada board ESP32-S3 (`UNVERIFIED ON HARDWARE`).**
 >
-> **Jika kamu rekan tim (`Core`, `ADXL345 SPI`, `MPU6050 I2C`, `Interface`, atau Ketua Tim):** mulai dari [**`TEAM_HANDOFF.md`**](TEAM_HANDOFF.md) sebagai titik masuk utama onboarding dan serah terima tim.
+> **Jika kamu rekan tim (`Core`, `ADXL345 SPI`, `MPU6050 I2C`, `Interface`, atau Ketua Tim):** mulai dari [**`TEAM_HANDOFF.md`**](TEAM_HANDOFF.md) untuk serah terima `blackbox_storage`, lalu cek [**`TEAM_MODULES.md`**](TEAM_MODULES.md) dan [**`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`**](docs/08-SYSTEM-INTEGRATION-ROADMAP.md) untuk peta lima modul dan roadmap integrasi bertahap.
 
 ## Urutan praktis untuk mempelajari & melanjutkan repo ini
 
