@@ -1,7 +1,7 @@
 # 08 — Roadmap Integrasi Sistem (Phase 7 – Phase 15)
 
 > **Status Dokumen:** Rencana kerja terkendali untuk evolusi bertahap repositori ini menjadi firmware terpadu **Embedded Event Black Box** (ESP32-S3 / ESP-IDF `v5.4.4` / FreeRTOS).  
-> **Catatan Status Jujur:** **Phase 7** telah selesai (`PASS`). **Phase 8 / 8B** berstatus **`PARTIAL`** (hardening kedua driver IMU, suite uji regresi host *mocked* `9/9 PASS`, dan build/link ESP-IDF `v5.4.4` `esp32s3` selesai di workbench persisten `../imu_integration_workbench/`, sedangkan impor kode ke `components/` repositori publik tetap menunggu izin publikasi & atribusi kontributor). **Phase 9** berstatus **`PARTIAL`** (migrasi native ESP-IDF `v5.4.4`, lifecycle hardening, uji host `10/10 PASS`, dan build/link ELF selesai di workbench persisten `../interface_integration_workbench/`, sedangkan impor kode ke `components/` tetap menunggu izin publikasi Fakih). **Phase 10 hingga Phase 15 tetap berstatus `PLANNED / NOT COMPLETE`**.
+> **Catatan Status Jujur:** **Phase 7** telah selesai (`PASS`). **Phase 8 / 8B** berstatus **`PARTIAL`** (hardening kedua driver IMU, suite uji regresi host *mocked* `9/9 PASS`, dan build/link ESP-IDF `v5.4.4` `esp32s3` selesai di workbench persisten `../imu_integration_workbench/`, sedangkan impor kode ke `components/` repositori publik tetap menunggu izin publikasi & atribusi kontributor). **Phase 9** berstatus **`PARTIAL`** (migrasi native ESP-IDF `v5.4.4`, lifecycle hardening, uji host `10/10 PASS`, dan build/link ELF selesai di workbench persisten `../interface_integration_workbench/`, sedangkan impor kode ke `components/` tetap menunggu izin publikasi Fakih). **Phase 10** berstatus **`PARTIAL`** (integrasi Storage–Interface nyata, unduhan HTTP CSV ber-chunk, dashboard responsif, kandidat opsional OLED SSD1306 via `driver/i2c_master.h`, prototipe *reader lease* eksperimental, uji host `16/16 PASS`, serta build gabungan 4+1 komponen ESP-IDF `v5.4.4` selesai di `../interface_integration_workbench/`, lihat [`11-STORAGE-INTERFACE-INTEGRATION.md`](11-STORAGE-INTERFACE-INTEGRATION.md); impor kode ke repo publik tetap menunggu izin kontributor). **Phase 11 hingga Phase 15 tetap berstatus `PLANNED / NOT COMPLETE`**.
 
 ---
 
@@ -11,7 +11,7 @@
 flowchart LR
     P7["Phase 7\nMonorepo Prep\n[PASS]"] --> P8["Phase 8\nIMU Drivers\n[PARTIAL]"]
     P8 --> P9["Phase 9\nInterface Compat\n[PARTIAL]"]
-    P9 --> P10["Phase 10\nInterface Features\n[PLANNED]"]
+    P9 --> P10["Phase 10\nInterface Features\n[PARTIAL]"]
     P10 --> P11["Phase 11\nHW & Config Align\n[PLANNED]"]
     P11 --> P12["Phase 12\nCore Integration\n[PLANNED]"]
     P12 --> P13["Phase 13\nSystem Verify\n[PLANNED]"]
@@ -78,7 +78,9 @@ Rujukan pendamping: [`../TEAM_MODULES.md`](../TEAM_MODULES.md), [`../TEAM_HANDOF
 
 ---
 
-### Phase 10 — Penyelesaian Fitur Interface (*Interface Feature Completion*) `[PLANNED]`
+### Phase 10 — Penyelesaian Fitur Interface (*Interface Feature Completion*) `[PARTIAL — Integrasi Workbench & Build Gabungan PASS; Impor Tertunda Izin]`
+
+> Rincian integrasi Storage–Interface, validasi query & unduhan CSV ber-chunk, koordinasi lifetime berkas, kandidat opsional SSD1306 OLED, analisis memori/IRAM/partisi, serta hasil uji `16/16 PASS` di workbench persisten (`../../interface_integration_workbench/`) dicatat di [`11-STORAGE-INTERFACE-INTEGRATION.md`](11-STORAGE-INTERFACE-INTEGRATION.md).
 
 - **Tujuan (*Objective*):** Mengganti stub/simulasi pada `blackbox_interface` dengan integrasi nyata ke `blackbox_storage` dan driver OLED fisik (bila detail hardware OLED tersedia).
 - **Input:** Komponen `blackbox_interface` hasil Phase 9 + kontrak integrasi pada [`02-KONTRAK-INTEGRASI.md`](02-KONTRAK-INTEGRASI.md) + komponen [`components/blackbox_storage/`](../components/blackbox_storage/README.md).
