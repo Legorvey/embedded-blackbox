@@ -47,6 +47,7 @@ venv/
 *.map
 
 # Local-only original contributor submissions (unauthorized for public commit)
+/blackbox_imu/
 /blackbox_imu_sensors/
 /blackbox_interface/
 
