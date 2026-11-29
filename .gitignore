@@ -45,3 +45,25 @@ venv/
 *.bin
 *.elf
 *.map
+
+# Local-only original contributor submissions (unauthorized for public commit)
+/blackbox_imu_sensors/
+/blackbox_interface/
+
+# Local-only integration workbenches (unauthorized for public commit)
+/imu_integration_workbench/
+/interface_integration_workbench/
+
+# Private proposals and internal analyses (local-only)
+/ConOps and SRS - DC Power Glitch Blackbox.md
+/PIVOT_IMPACT_ANALYSIS.md
+
+# Reference repository ZIP archives and local snapshots
+*.zip
+
+# Backups, temporary migration directories, and legacy nested folder
+*_Backup_*/
+*_Staging_*/
+/embedded-blackbox-storage-starter/
+*.bak
+*.tmp
