@@ -48,7 +48,10 @@ typedef int spi_host_device_t;
 #define ESP_ERR_INVALID_CRC       0x109
 
 #define GPIO_NUM_NC              (-1)
+#define SPI1_HOST                 0
 #define SPI2_HOST                 1
+#define SPI3_HOST                 2
+#define SPI_HOST_MAX              3
 #define SDSPI_DEFAULT_HOST        SPI2_HOST
 #define SDMMC_FREQ_DEFAULT        20000
 #endif /* BB_STORAGE_HOST_TEST */
@@ -127,13 +130,24 @@ typedef enum {
  *            board configuration must explicitly assign verified GPIO numbers before
  *            calling `bb_storage_init()`.
  *
+ * @important `mount_point` must start with `'/'`, contain no trailing `'/'`, `'\\'`,
+ *            `..`, whitespace, or control characters, and fit within
+ *            `ESP_VFS_PATH_MAX - 2` (13 chars on ESP-IDF v5.4.4, because `vfs_fat.c`
+ *            copies `base_path` with `strlcpy(..., sizeof(base_path) - 1)`); up to
+ *            `BB_STORAGE_MAX_MOUNT_PATH_LEN` in host simulation.
+ *
+ * @important When `manage_spi_bus == false` (shared SPI bus with `blackbox_imu_spi`/ADXL345),
+ *            the external SPI bus owner MUST initialize the bus with DMA enabled and
+ *            `max_transfer_sz >= 4000`, and keep all co-resident SPI CS lines de-asserted HIGH
+ *            before calling `bb_storage_init()`.
+ *
  * @important `format_if_mount_failed` MUST remain `false`. To protect user data on
  *            microSD cards, `bb_storage_init()` rejects `format_if_mount_failed == true`
  *            with `ESP_ERR_INVALID_ARG`.
  */
 typedef struct {
-    const char       *mount_point;            /**< VFS mount prefix, e.g. "/sdcard" */
-    spi_host_device_t host_id;                /**< SPI controller (e.g. SPI2_HOST on ESP32-S3) */
+    const char       *mount_point;            /**< VFS mount prefix, e.g. "/sdcard" (<= 13 chars on ESP-IDF) */
+    spi_host_device_t host_id;                /**< SPI controller (`SPI2_HOST` or `SPI3_HOST` on ESP32-S3) */
     gpio_num_t        gpio_mosi;              /**< SPI MOSI pin (required if manage_spi_bus == true) */
     gpio_num_t        gpio_miso;              /**< SPI MISO pin (required if manage_spi_bus == true) */
     gpio_num_t        gpio_sclk;              /**< SPI SCLK pin (required if manage_spi_bus == true) */
@@ -231,9 +245,10 @@ typedef struct {
  * @brief Initialize `blackbox_storage` and mount the FAT-formatted microSD card via SDSPI.
  *
  * Sequence:
- * 1. Validates `cfg` (non-null, valid mount_point, `format_if_mount_failed == false`,
- *    valid `gpio_cs`, and valid `gpio_mosi/miso/sclk` when `manage_spi_bus == true`).
- * 2. Initializes internal mutex for thread-safe serialized storage operations.
+ * 1. Ensures the statically backed internal mutex exists and acquires it safely.
+ * 2. Validates `cfg` (non-null, valid `mount_point`, valid `host_id` `SPI2_HOST`/`SPI3_HOST`,
+ *    `format_if_mount_failed == false`, valid ESP32-S3 `gpio_cs`, and valid/unique
+ *    `gpio_mosi/miso/sclk` when `manage_spi_bus == true`).
  * 3. If `cfg->manage_spi_bus == true`, initializes the SPI bus with `spi_bus_initialize()`.
  * 4. Mounts the microSD FAT partition via `esp_vfs_fat_sdspi_mount()` with `format_if_mount_failed = false`.
  * 5. On mount failure, cleans up any SPI bus it initialized so no resources leak.
@@ -241,7 +256,7 @@ typedef struct {
  * @param[in] cfg Pointer to storage configuration.
  * @return
  *   - `ESP_OK` on successful mount
- *   - `ESP_ERR_INVALID_ARG` if `cfg` is NULL, pins are `GPIO_NUM_NC`, or `format_if_mount_failed` is true
+ *   - `ESP_ERR_INVALID_ARG` if `cfg` is NULL, `host_id`/pins are invalid, or `format_if_mount_failed` is true
  *   - `ESP_ERR_INVALID_STATE` if already initialized
  *   - Other `esp_err_t` codes propagated from `spi_bus_initialize()` or `esp_vfs_fat_sdspi_mount()`
  */
@@ -250,17 +265,26 @@ esp_err_t bb_storage_init(const bb_storage_config_t *cfg);
 /**
  * @brief Unmount the microSD FAT filesystem and release resources owned by `blackbox_storage`.
  *
- * Calls `esp_vfs_fat_sdcard_unmount()`. Calls `spi_bus_free()` ONLY if `manage_spi_bus == true`
- * was configured during `bb_storage_init()`.
+ * Calls `esp_vfs_fat_sdcard_unmount()`. In ESP-IDF v5.4.4, `esp_vfs_fat_sdcard_unmount()`
+ * releases the internal card/VFS allocations even if unregistration returns an error, so
+ * this function always clears internal initialization state (`BB_STORAGE_STATUS_UNINITIALIZED`),
+ * resets capacity stats to zero, and calls `spi_bus_free()` whenever `manage_spi_bus == true`
+ * succeeded during `bb_storage_init()`.
  *
+ * @warning Close all open `FILE *` streams on the mount point (including HTTP download handles
+ *          in `blackbox_interface`) before calling `bb_storage_deinit()`.
  * @return
  *   - `ESP_OK` on success
  *   - `ESP_ERR_INVALID_STATE` if not currently initialized
+ *   - Error code from `esp_vfs_fat_sdcard_unmount()` (or `spi_bus_free()` if unmount succeeded)
  */
 esp_err_t bb_storage_deinit(void);
 
 /**
  * @brief Return the current high-level status of the Storage component.
+ *
+ * Reads status lock-free/atomically so UI and interface polling tasks do not stall
+ * waiting on ongoing microSD writes.
  */
 bb_storage_status_t bb_storage_get_status(void);
 
@@ -370,42 +394,48 @@ esp_err_t bb_storage_format_event_csv(const bb_event_record_t *event,
  * @brief Persist a completed motion event record to the mounted microSD card.
  *
  * File Lifecycle Policy (Two-Phase Write + Rename):
- * 1. Validates `event` and checks that storage is `BB_STORAGE_STATUS_READY`.
+ * 1. Validates `event` and checks that storage is initialized (allows recovery writes
+ *    after an earlier `BB_STORAGE_STATUS_WRITE_ERROR` or `BB_STORAGE_STATUS_FULL`).
  * 2. Refuses to overwrite an already-finalized `E<id>.CSV` file (`ESP_ERR_INVALID_STATE`).
  * 3. Removes any stale `E<id>.TMP` left over from an interrupted prior attempt.
  * 4. Writes header, metadata, samples, and `# END_EVENT` CRC32 footer to `E<id>.TMP`.
- * 5. Flushes (`fflush` + `fsync`) and closes `E<id>.TMP`. If any write/flush/close step
- *    fails, removes `E<id>.TMP` and updates error statistics.
+ * 5. Flushes (`fflush` + `fsync`) and closes `E<id>.TMP`. Failure in write, flush,
+ *    fsync, close, or rename removes `E<id>.TMP`, updates error statistics, and
+ *    leaves `out_final_path[0] == '\0'`. `ENOSPC` maps to `ESP_ERR_NO_MEM` / `FULL`.
  * 6. Renames `E<id>.TMP` -> `E<id>.CSV` so `blackbox_interface` only ever sees completed files.
  *
  * @note FAT Power-Loss Limitation:
- *       While `.TMP` + flush + rename prevents readers from seeing partial writes during
- *       normal runtime, FAT filesystems on microSD are NOT power-loss atomic. Sudden power
- *       removal during SD sector writes can still corrupt FAT cluster chains.
+ *       While `.TMP` + flush + fsync + rename prevents readers from seeing partial writes
+ *       during normal runtime, FAT filesystems on microSD are NOT power-loss atomic. Sudden
+ *       power removal during SD sector writes can still corrupt FAT cluster chains.
  *
  * @param[in]  event          Pointer to event record to persist.
  * @param[out] out_final_path Optional buffer to receive the finalized file path (e.g. "/sdcard/E0000001.CSV").
  * @param[in]  final_path_size Size of `out_final_path` buffer (ignored if `out_final_path` is NULL).
  * @return
  *   - `ESP_OK` on durable write and finalization
- *   - `ESP_ERR_INVALID_ARG` / `ESP_ERR_INVALID_SIZE` on invalid event input
+ *   - `ESP_ERR_INVALID_ARG` / `ESP_ERR_INVALID_SIZE` on invalid event input or output buffer
  *   - `ESP_ERR_INVALID_STATE` if storage is not mounted or `event_id` already exists
  *   - `ESP_ERR_NO_MEM` if storage is full (`ENOSPC`)
- *   - `ESP_FAIL` on file open, write, flush, close, or rename failure
+ *   - `ESP_FAIL` on file open, write, flush, fsync, close, or rename failure
  */
 esp_err_t bb_storage_write_event(const bb_event_record_t *event,
                                  char *out_final_path,
                                  size_t final_path_size);
 
 /**
- * @brief Verify that a finalized event CSV file exists, is readable, and has a valid
- *        header, `# END_EVENT` completion footer, sample count, and CRC32.
+ * @brief Verify that a finalized event CSV file exists, is readable, and has valid
+ *        metadata headers, column header, sequential sample rows, `# END_EVENT`
+ *        completion footer, sample count, and CRC32.
  *
+ * @note Calls acquire the internal module mutex to serialize against concurrent
+ *       writes, directory listings, or `bb_storage_deinit()`.
  * @param[in] file_path             Full path to the `.CSV` file to verify.
- * @param[in] expected_event_id     Expected event ID (`0` to skip ID check).
- * @param[in] expected_sample_count Expected sample count (`0` to accept count in footer).
+ * @param[in] expected_event_id     Expected event ID (`0` to skip ID check, otherwise `1..BB_STORAGE_MAX_EVENT_ID`).
+ * @param[in] expected_sample_count Expected sample count (`0` to accept count in footer, otherwise `1..BB_STORAGE_MAX_SAMPLES`).
  * @return
  *   - `ESP_OK` if file is complete and valid
+ *   - `ESP_ERR_INVALID_ARG` if `file_path` is NULL/empty or expected bounds exceed limits
  *   - `ESP_ERR_NOT_FOUND` if file cannot be opened
  *   - `ESP_ERR_INVALID_CRC` or `ESP_FAIL` if file is truncated, malformed, or mismatched
  */
@@ -416,9 +446,12 @@ esp_err_t bb_storage_verify_event_file(const char *file_path,
 /**
  * @brief List finalized event filenames (`E*.CSV`) currently stored on the microSD card.
  *
- * Automatically filters out any incomplete `.TMP` files or unrelated files so
- * `blackbox_interface` only lists completed recordings.
+ * Automatically filters out directories, incomplete `.TMP` files, or unrelated files
+ * so `blackbox_interface` only lists completed recordings.
  *
+ * @note Directory entries are enumerated in unsorted FAT directory order and stop
+ *       once `max_files` entries are collected (`out_count == max_files`, no truncation
+ *       flag). Call with `out_filenames = NULL, max_files = 0` first to query total count.
  * @param[out] out_filenames Array of filename buffers (`char[max_files][BB_STORAGE_MAX_FILENAME_LEN]`).
  *                           May be NULL if caller only wants to count completed files via `out_count`.
  * @param[in]  max_files     Maximum number of filenames to store in `out_filenames`.
@@ -436,9 +469,11 @@ esp_err_t bb_storage_list_completed_events(char out_filenames[][BB_STORAGE_MAX_F
 /**
  * @brief Run a non-destructive read/write/verify self-test on the mounted microSD card.
  *
- * Creates a small synthetic test event (`event_id = BB_STORAGE_MAX_EVENT_ID`, flagged
- * `BB_EVENT_FLAG_SIMULATED`), writes it via `bb_storage_write_event()`, verifies it via
- * `bb_storage_verify_event_file()`, and removes the test file afterward so the card stays clean.
+ * Holds the internal mutex for the full duration and uses dedicated internal paths
+ * (`BBTEST00.TMP` -> `BBTEST00.CSV`, excluded by `bb_storage_is_completed_event_filename()`),
+ * writing a small synthetic test event (`event_id = BB_STORAGE_MAX_EVENT_ID`, flagged
+ * `BB_EVENT_FLAG_SIMULATED`), verifying it strictly, removing the test file afterward,
+ * and leaving operational event counters untouched when passing.
  *
  * @return
  *   - `ESP_OK` if write, readback verification, and cleanup all succeed
@@ -451,17 +486,35 @@ esp_err_t bb_storage_self_test(void);
  * @brief Fault-injection hooks available ONLY in host-side unit test builds (`BB_STORAGE_HOST_TEST`).
  */
 typedef struct {
-    bool fail_mount;       /**< Simulate esp_vfs_fat_sdspi_mount failure */
-    bool fail_spi_bus;     /**< Simulate spi_bus_initialize failure */
-    bool fail_write_enospc;/**< Simulate disk full (ENOSPC) mid-write */
-    bool fail_write_io;    /**< Simulate low-level SPI/SD I/O error mid-write */
-    bool fail_rename;      /**< Simulate rename(.TMP -> .CSV) failure */
-    uint64_t mock_total_bytes; /**< Simulated card total bytes */
-    uint64_t mock_free_bytes;  /**< Simulated card free bytes */
+    bool     fail_mount;        /**< Simulate esp_vfs_fat_sdspi_mount failure */
+    bool     fail_spi_bus;      /**< Simulate spi_bus_initialize failure */
+    bool     fail_unmount;      /**< Simulate esp_vfs_fat_sdcard_unmount failure */
+    bool     fail_spi_bus_free; /**< Simulate spi_bus_free failure */
+    bool     fail_fopen;        /**< Simulate fopen(.TMP) failure */
+    bool     fail_header_write; /**< Simulate header fprintf failure */
+    bool     fail_write_enospc; /**< Simulate disk full (ENOSPC) mid-write */
+    bool     fail_write_io;     /**< Simulate low-level SPI/SD I/O error mid-write */
+    size_t   fail_after_samples;/**< Number of samples to write before fail_write_enospc/io triggers (0 = sample 0) */
+    bool     fail_footer_write; /**< Simulate footer write failure */
+    bool     fail_fflush;       /**< Simulate fflush failure */
+    bool     fail_fsync;        /**< Simulate fsync failure */
+    bool     fail_fclose;       /**< Simulate fclose failure */
+    bool     fail_rename;       /**< Simulate rename(.TMP -> .CSV) failure */
+    bool     fail_rename_enospc;/**< Simulate rename failing with ENOSPC */
+    uint64_t mock_total_bytes;  /**< Simulated card total bytes */
+    uint64_t mock_free_bytes;   /**< Simulated card free bytes */
 } bb_storage_test_faults_t;
+
+typedef struct {
+    uint32_t spi_bus_init_calls; /**< Count of simulated spi_bus_initialize() attempts */
+    uint32_t spi_bus_free_calls; /**< Count of simulated spi_bus_free() calls */
+    uint32_t mount_calls;        /**< Count of simulated mount attempts */
+    uint32_t unmount_calls;      /**< Count of simulated unmount attempts */
+} bb_storage_test_counters_t;
 
 void bb_storage_test_set_faults(const bb_storage_test_faults_t *faults);
 void bb_storage_test_reset_faults(void);
+void bb_storage_test_get_counters(bb_storage_test_counters_t *out_counters);
 #endif /* BB_STORAGE_HOST_TEST */
 
 #ifdef __cplusplus
