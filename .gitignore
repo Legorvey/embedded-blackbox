@@ -38,3 +38,10 @@ venv/
 *.jpeg
 *.webp
 # keep hand-curated evidence logs only
+
+# Multi-module integration hygiene (PlatformIO & compiled firmware binaries)
+.pio/
+/sdkconfig.esp32*
+*.bin
+*.elf
+*.map
