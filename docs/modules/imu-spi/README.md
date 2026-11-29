@@ -1,4 +1,6 @@
-﻿# Modul `blackbox_imu_spi` â€” Driver ADXL345 (SPI)
+﻿# Modul `blackbox_imu_spi` — Driver ADXL345 (SPI)
+
+> **Catatan Historis (*Superseded Architecture*):** Modul ini merupakan bagian dari arsitektur sebelumnya (*Motion Event Black Box*). Untuk arsitektur aktif **DC Power Glitch Blackbox**, peran sensor SPI cepat beralih ke [`../adc-spi/README.md`](../adc-spi/README.md) (MCP3008). Kode *hardened* ini tetap dipertahankan di workbench lokal sebagai referensi pola driver ESP-IDF v5.4.4.
 
 - **Provenance:** Dikirim oleh **Abraham** (`blackbox_imu_sensors/components/blackbox_imu_spi/`), di-hardening di `imu_integration_workbench/components/blackbox_imu_spi/include/blackbox_imu_spi.h` *(local-only, git-ignored)*. Pembagian aktual dengan **Dzikra** masih *pending*.
 - **Status:** `HARDENED (Workbench)` â€” `9/9` host *mocked test* bersama MPU6050 + ELF link ESP-IDF `v5.4.4`; **`UNVERIFIED ON HARDWARE`**.
