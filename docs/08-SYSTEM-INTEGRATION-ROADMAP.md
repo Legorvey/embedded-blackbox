@@ -1,7 +1,7 @@
 # 08 — Roadmap Integrasi Sistem (Phase 7 – Phase 15)
 
 > **Status Dokumen:** Rencana kerja terkendali untuk evolusi bertahap repositori ini menjadi firmware terpadu **Embedded Event Black Box** (ESP32-S3 / ESP-IDF `v5.4.4` / FreeRTOS).  
-> **Catatan Status Jujur:** **Phase 7** telah selesai (`PASS`). **Phase 8 / 8B** berstatus **`PARTIAL`** (hardening kedua driver IMU, suite uji regresi host *mocked* `9/9 PASS`, dan build/link ESP-IDF `v5.4.4` `esp32s3` selesai di workbench persisten `../imu_integration_workbench/`, sedangkan impor kode ke `components/` repositori publik tetap menunggu izin publikasi & atribusi kontributor). **Phase 9 hingga Phase 15 tetap berstatus `PLANNED / NOT COMPLETE`**.
+> **Catatan Status Jujur:** **Phase 7** telah selesai (`PASS`). **Phase 8 / 8B** berstatus **`PARTIAL`** (hardening kedua driver IMU, suite uji regresi host *mocked* `9/9 PASS`, dan build/link ESP-IDF `v5.4.4` `esp32s3` selesai di workbench persisten `../imu_integration_workbench/`, sedangkan impor kode ke `components/` repositori publik tetap menunggu izin publikasi & atribusi kontributor). **Phase 9** berstatus **`PARTIAL`** (migrasi native ESP-IDF `v5.4.4`, lifecycle hardening, uji host `10/10 PASS`, dan build/link ELF selesai di workbench persisten `../interface_integration_workbench/`, sedangkan impor kode ke `components/` tetap menunggu izin publikasi Fakih). **Phase 10 hingga Phase 15 tetap berstatus `PLANNED / NOT COMPLETE`**.
 
 ---
 
@@ -10,7 +10,7 @@
 ```mermaid
 flowchart LR
     P7["Phase 7\nMonorepo Prep\n[PASS]"] --> P8["Phase 8\nIMU Drivers\n[PARTIAL]"]
-    P8 --> P9["Phase 9\nInterface Compat\n[PLANNED]"]
+    P8 --> P9["Phase 9\nInterface Compat\n[PARTIAL]"]
     P9 --> P10["Phase 10\nInterface Features\n[PLANNED]"]
     P10 --> P11["Phase 11\nHW & Config Align\n[PLANNED]"]
     P11 --> P12["Phase 12\nCore Integration\n[PLANNED]"]
@@ -60,7 +60,9 @@ Rujukan pendamping: [`../TEAM_MODULES.md`](../TEAM_MODULES.md), [`../TEAM_HANDOF
 
 ---
 
-### Phase 9 — Penyelarasan Kompatibilitas Interface (*Interface Compatibility*) `[PLANNED]`
+### Phase 9 — Penyelarasan Kompatibilitas Interface (*Interface Compatibility*) `[PARTIAL — Migrasi & Build Workbench PASS; Impor Tertunda Izin]`
+
+> Rincian perubahan CMake/Kconfig ke ESP-IDF `v5.4.4`, hardening lifecycle (`stop`/`deinit`, shared event loop, truncasi HTML), uji host `10/10 PASS`, verifikasi ELF, serta lokasi workbench persisten (`../../interface_integration_workbench/`) dicatat di [`10-INTERFACE-COMPATIBILITY.md`](10-INTERFACE-COMPATIBILITY.md).
 
 - **Tujuan (*Objective*):** Mengimpor komponen `blackbox_interface` milik Fakih ke `components/blackbox_interface/` dan menyelaraskan dependensi CMake/SDK dari PlatformIO + ESP-IDF `6.1.0` ke proyek native ESP-IDF `v5.4.4`.
 - **Input:** Sumber kanonis eksternal `blackbox_interface/components/blackbox_interface/`.

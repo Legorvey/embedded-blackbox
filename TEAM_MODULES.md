@@ -46,7 +46,7 @@ Branch `feat/system-integration` dibuat langsung dari tip branch `feat/blackbox-
 | **`blackbox_storage`** | **YA** | **YA** | **YA** | **PASS** *(0 warnings)* + **8/8 host test** | **`UNVERIFIED ON HARDWARE`** | **`PENDING`** |
 | **`blackbox_imu_spi`** *(ADXL345)* | **BELUM** *(tertunda gerbang izin Phase 8B)* | **YA** | **YA** *(hardened di `imu_integration_workbench`)* | **PASS TERISOLASI** *(compile+link IDF `v5.4.4`, ELF OK, & 9/9 mocked host test di luar repo publik)* | **BELUM** | **BELUM** |
 | **`blackbox_imu_i2c`** *(MPU6050)* | **BELUM** *(tertunda gerbang izin Phase 8B)* | **YA** | **YA** *(hardened di `imu_integration_workbench`)* | **PASS TERISOLASI** *(compile+link IDF `v5.4.4`, ELF OK, & 9/9 mocked host test; bug skala & wake-up delay diperbaiki di workbench)* | **BELUM** | **BELUM** |
-| **`blackbox_interface`** *(SoftAP/HTTP/OLED)* | **BELUM** *(Phase 9–10)* | **YA** | **YA** | **BELUM** *(artefak lokal memakai PlatformIO IDF `6.1.0`)* | **BELUM** | **BELUM** |
+| **`blackbox_interface`** *(SoftAP/HTTP/OLED)* | **BELUM** *(tertunda gerbang izin Phase 9)* | **YA** | **YA** *(migrasi & hardening di `interface_integration_workbench`)* | **PASS TERISOLASI** *(compile+link IDF `v5.4.4`, ELF OK, & 10/10 mocked host test di luar repo publik)* | **BELUM** | **BELUM** |
 | **`blackbox_core`** *(Trialdy)* | **BELUM** *(Phase 12)* | **TIDAK** | **TIDAK** | **BELUM** | **BELUM** | **BELUM** |
 | **Kontribusi Dzikra** | **BELUM** | **TIDAK** | **TIDAK** | **BELUM** | **BELUM** | **BELUM** |
 
@@ -97,7 +97,7 @@ embedded-blackbox/                              (Saat ini di lokal: embedded-bla
 
 1. **Phase 7 (Selesai):** Branch integrasi `feat/system-integration`, kebersihan `.gitignore`, `TEAM_MODULES.md`, dan [`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`](docs/08-SYSTEM-INTEGRATION-ROADMAP.md) sambil menjaga baseline `blackbox_storage` 100% utuh.
 2. **Phase 8 / 8B (`PARTIAL` — lihat [`docs/09-IMU-DRIVER-INTEGRATION.md`](docs/09-IMU-DRIVER-INTEGRATION.md)):** Hardening kedua driver IMU, suite uji regresi host *mocked* (`9/9 PASS`), dan build/link ESP-IDF `v5.4.4` (`esp32s3`) di workbench persisten luar repo (`../imu_integration_workbench/`) telah **PASS**; impor ke `components/` ditunda hingga izin publikasi & atribusi Abraham/Dzikra terkonfirmasi.
-3. **Phase 9:** Impor kerangka komponen `blackbox_interface` dan selaraskan dari PlatformIO/IDF `6.1.0` ke ESP-IDF `v5.4.4`.
+3. **Phase 9 (`PARTIAL` — lihat [`docs/10-INTERFACE-COMPATIBILITY.md`](docs/10-INTERFACE-COMPATIBILITY.md)):** Migrasi CMake/Kconfig ke native ESP-IDF `v5.4.4`, lifecycle hardening (`stop`/`deinit`, shared event loop, truncasi HTML), uji host *mocked* (`10/10 PASS`), dan build/link ELF (`esp32s3`) selesai di workbench persisten luar repo (`../interface_integration_workbench/`); impor ke `components/` ditunda hingga izin publikasi & lisensi Fakih terkonfirmasi.
 4. **Phase 10:** Selesaikan fitur `blackbox_interface` (driver OLED fisik via `i2c_master`, endpoint listing/download terhubung ke `blackbox_storage` sesuai aturan `vfs_fat.c`).
 5. **Phase 11:** Kunci konfigurasi hardware (varian board ESP32-S3, peta GPIO, kepemilikan `SPI2_HOST`/`SPI3_HOST` & `I2C_NUM_0`, `CONFIG_FREERTOS_HZ=1000`, `CONFIG_FATFS_FS_LOCK=16`, ukuran Flash & tabel partisi).
 6. **Phase 12:** Impor `blackbox_core` dari Trialdy dan satukan `main/main.c` menjadi satu `app_main()`.
