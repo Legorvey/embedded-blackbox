@@ -116,12 +116,20 @@ void bb_storage_test_get_counters(bb_storage_test_counters_t *out_counters)
  * Internal State
  * ========================================================================= */
 
+struct bb_storage_event_reader_s {
+    bool  in_use;
+    FILE *fp;
+};
+
 typedef struct {
     bool                initialized;
+    bool                unmounting;
     bool                spi_bus_owned;
     char                mount_point[BB_STORAGE_MAX_MOUNT_PATH_LEN + 1U];
     bb_storage_config_t config;
     bb_storage_stats_t  stats;
+    uint32_t            active_readers;
+    bb_storage_event_reader_t reader_slots[BB_STORAGE_MAX_READER_SLOTS];
 #if defined(__GNUC__) || defined(__clang__)
     int                 status_atomic;
 #else
@@ -1013,6 +1021,9 @@ esp_err_t bb_storage_init(const bb_storage_config_t *cfg)
     bb_set_status(BB_STORAGE_STATUS_READY);
     s_ctx.stats.last_error = ESP_OK;
     s_ctx.initialized = true;
+    s_ctx.unmounting = false;
+    s_ctx.active_readers = 0U;
+    memset(s_ctx.reader_slots, 0, sizeof(s_ctx.reader_slots));
 
     BB_LOGI("Storage mounted at %s (manage_spi_bus=%d, cs=%d)",
             s_ctx.mount_point, (int)cfg->manage_spi_bus, (int)cfg->gpio_cs);
@@ -1027,6 +1038,12 @@ esp_err_t bb_storage_deinit(void)
 
     bb_lock();
     if (!s_ctx.initialized) {
+        bb_unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+    s_ctx.unmounting = true;
+    if (s_ctx.active_readers > 0U) {
+        s_ctx.unmounting = false;
         bb_unlock();
         return ESP_ERR_INVALID_STATE;
     }
@@ -1384,7 +1401,7 @@ esp_err_t bb_storage_write_event(const bb_event_record_t *event,
     }
 
     bb_lock();
-    if (!s_ctx.initialized) {
+    if (!s_ctx.initialized || s_ctx.unmounting) {
         bb_unlock();
         return ESP_ERR_INVALID_STATE;
     }
@@ -1733,7 +1750,7 @@ esp_err_t bb_storage_list_completed_events(char out_filenames[][BB_STORAGE_MAX_F
     *out_count = 0U;
 
     bb_lock();
-    if (!s_ctx.initialized) {
+    if (!s_ctx.initialized || s_ctx.unmounting) {
         bb_unlock();
         return ESP_ERR_INVALID_STATE;
     }
@@ -1830,7 +1847,7 @@ esp_err_t bb_storage_self_test(void)
     record.samples              = test_samples;
 
     bb_lock();
-    if (!s_ctx.initialized) {
+    if (!s_ctx.initialized || s_ctx.unmounting) {
         bb_unlock();
         return ESP_ERR_INVALID_STATE;
     }
@@ -1858,4 +1875,177 @@ esp_err_t bb_storage_self_test(void)
 
     bb_unlock();
     return err;
+}
+
+
+/* =========================================================================
+ * Runtime Info & Completed-Event Reader Lease API (Phase 11)
+ * ========================================================================= */
+
+esp_err_t bb_storage_get_runtime_info(char *out_mount_point,
+                                      size_t mount_point_size,
+                                      int *out_max_open_files)
+{
+    if (out_mount_point == NULL || out_max_open_files == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    bb_lock();
+    if (!s_ctx.initialized || s_ctx.unmounting) {
+        bb_unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (mount_point_size <= strlen(s_ctx.mount_point)) {
+        bb_unlock();
+        return ESP_ERR_INVALID_SIZE;
+    }
+    strcpy(out_mount_point, s_ctx.mount_point);
+    *out_max_open_files = s_ctx.config.max_open_files;
+    bb_unlock();
+    return ESP_OK;
+}
+
+esp_err_t bb_storage_open_completed_event(const char *filename,
+                                          bb_storage_event_reader_t **out_reader,
+                                          uint64_t *out_file_size)
+{
+    char full_path[BB_STORAGE_MAX_PATH_LEN];
+    bb_storage_event_reader_t *slot = NULL;
+    int max_readers;
+    FILE *fp;
+
+    if (filename == NULL || out_reader == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    *out_reader = NULL;
+    if (out_file_size != NULL) {
+        *out_file_size = 0ULL;
+    }
+
+    if (!bb_storage_is_completed_event_filename(filename)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    bb_lock();
+    if (!s_ctx.initialized || s_ctx.unmounting) {
+        bb_unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    /* Reserve at least 1 open-file slot for the writer. */
+    max_readers = s_ctx.config.max_open_files - 1;
+    if (max_readers < 1 || s_ctx.active_readers >= (uint32_t)max_readers) {
+        bb_unlock();
+        return ESP_ERR_NO_MEM;
+    }
+
+    if (!join_mount_filename(s_ctx.mount_point, filename, full_path, sizeof(full_path))) {
+        bb_unlock();
+        return ESP_ERR_INVALID_SIZE;
+    }
+
+    for (size_t i = 0U; i < BB_STORAGE_MAX_READER_SLOTS; i++) {
+        if (!s_ctx.reader_slots[i].in_use) {
+            slot = &s_ctx.reader_slots[i];
+            slot->in_use = true;
+            slot->fp = NULL;
+            s_ctx.active_readers++;
+            break;
+        }
+    }
+    bb_unlock();
+
+    if (slot == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+
+    /* Open file outside the Storage mutex so slow I/O never blocks writers. */
+    fp = fopen(full_path, "rb");
+    if (fp == NULL) {
+        bb_lock();
+        slot->in_use = false;
+        if (s_ctx.active_readers > 0U) {
+            s_ctx.active_readers--;
+        }
+        bb_unlock();
+        return (errno == ENOENT || errno == 0) ? ESP_ERR_NOT_FOUND : ESP_FAIL;
+    }
+
+    long file_len;
+    if (fseek(fp, 0L, SEEK_END) != 0 || (file_len = ftell(fp)) < 0L || fseek(fp, 0L, SEEK_SET) != 0) {
+        fclose(fp);
+        bb_lock();
+        slot->in_use = false;
+        if (s_ctx.active_readers > 0U) {
+            s_ctx.active_readers--;
+        }
+        bb_unlock();
+        return ESP_FAIL;
+    }
+
+    slot->fp = fp;
+    *out_reader = slot;
+    if (out_file_size != NULL) {
+        *out_file_size = (uint64_t)file_len;
+    }
+    return ESP_OK;
+}
+
+esp_err_t bb_storage_read_event_chunk(bb_storage_event_reader_t *reader,
+                                      void *out_buf,
+                                      size_t buf_size,
+                                      size_t *out_bytes_read)
+{
+    size_t n;
+
+    if (reader == NULL || out_buf == NULL || buf_size == 0U || out_bytes_read == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!reader->in_use || reader->fp == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    n = fread(out_buf, 1U, buf_size, reader->fp);
+    if (n == 0U && ferror(reader->fp)) {
+        *out_bytes_read = 0U;
+        return ESP_FAIL;
+    }
+    *out_bytes_read = n;
+    return ESP_OK;
+}
+
+esp_err_t bb_storage_close_event_reader(bb_storage_event_reader_t *reader)
+{
+    FILE *fp;
+
+    if (reader == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!reader->in_use) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    fp = reader->fp;
+    reader->fp = NULL;
+    if (fp != NULL) {
+        fclose(fp);
+    }
+
+    bb_lock();
+    reader->in_use = false;
+    if (s_ctx.active_readers > 0U) {
+        s_ctx.active_readers--;
+    }
+    bb_unlock();
+    return ESP_OK;
+}
+
+uint32_t bb_storage_get_active_reader_count(void)
+{
+    uint32_t count;
+
+    bb_lock();
+    count = s_ctx.active_readers;
+    bb_unlock();
+    return count;
 }

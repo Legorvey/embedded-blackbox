@@ -986,6 +986,74 @@ static int test_concurrent_multithreaded_access(void)
 }
 #endif /* _WIN32 */
 
+static int test_reader_lease_and_deinit_safety(void)
+{
+    bb_storage_config_t cfg = make_valid_test_config();
+    bb_event_record_t ev;
+    bb_storage_sample_t sample;
+    bb_storage_event_reader_t *r1 = NULL;
+    bb_storage_event_reader_t *r2 = NULL;
+    char mount_buf[32];
+    int max_open = 0;
+    uint64_t file_size = 0ULL;
+    uint8_t chunk[64];
+    size_t nread = 0U;
+    size_t total_read = 0U;
+
+    reset_test_env();
+    TEST_ASSERT(bb_storage_get_runtime_info(mount_buf, sizeof(mount_buf), &max_open) == ESP_ERR_INVALID_STATE,
+                "runtime info before init");
+
+    cfg.max_open_files = 2; /* 1 writer + 1 reader max */
+    TEST_ASSERT(bb_storage_init(&cfg) == ESP_OK, "init with max_open_files=2");
+    TEST_ASSERT(bb_storage_get_runtime_info(mount_buf, 2U, &max_open) == ESP_ERR_INVALID_SIZE,
+                "runtime info small buffer");
+    TEST_ASSERT(bb_storage_get_runtime_info(mount_buf, sizeof(mount_buf), &max_open) == ESP_OK,
+                "runtime info valid");
+    TEST_ASSERT(max_open == 2, "max_open_files matches");
+
+    memset(&ev, 0, sizeof(ev));
+    memset(&sample, 0, sizeof(sample));
+    ev.format_version = BB_STORAGE_FORMAT_VERSION;
+    ev.sample_rate_hz = 100U;
+    ev.event_id = 0x42UL;
+    ev.trigger_timestamp_us = 1234ULL;
+    sample.timestamp_us = 1234ULL;
+    sample.sensor_id = BB_SENSOR_MPU6050_I2C;
+    ev.samples = &sample;
+    ev.sample_count = 1U;
+    TEST_ASSERT(bb_storage_write_event(&ev, NULL, 0U) == ESP_OK, "write event 0x42");
+
+    TEST_ASSERT(bb_storage_open_completed_event("E0000042.TMP", &r1, &file_size) == ESP_ERR_INVALID_ARG,
+                "reject .TMP");
+    TEST_ASSERT(bb_storage_open_completed_event("E0000099.CSV", &r1, &file_size) == ESP_ERR_NOT_FOUND,
+                "missing file");
+    TEST_ASSERT(bb_storage_open_completed_event("E0000042.CSV", &r1, &file_size) == ESP_OK,
+                "open completed event");
+    TEST_ASSERT(r1 != NULL && file_size > 0ULL, "valid reader and size");
+    TEST_ASSERT(bb_storage_get_active_reader_count() == 1U, "active reader count == 1");
+
+    /* 2nd reader must fail because 1 slot is reserved for writer */
+    TEST_ASSERT(bb_storage_open_completed_event("E0000042.CSV", &r2, NULL) == ESP_ERR_NO_MEM,
+                "writer slot reserved");
+
+    /* deinit must fail while reader is active */
+    TEST_ASSERT(bb_storage_deinit() == ESP_ERR_INVALID_STATE, "deinit blocked by active reader");
+
+    /* read chunks */
+    do {
+        TEST_ASSERT(bb_storage_read_event_chunk(r1, chunk, sizeof(chunk), &nread) == ESP_OK,
+                    "read chunk");
+        total_read += nread;
+    } while (nread > 0U);
+    TEST_ASSERT(total_read == (size_t)file_size, "read exact file size");
+
+    TEST_ASSERT(bb_storage_close_event_reader(r1) == ESP_OK, "close reader");
+    TEST_ASSERT(bb_storage_get_active_reader_count() == 0U, "active reader count == 0");
+    TEST_ASSERT(bb_storage_deinit() == ESP_OK, "deinit succeeds after reader closed");
+    return 1;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -1003,6 +1071,7 @@ int main(void)
     RUN_TEST(test_csv_serialization_and_crc32);
     RUN_TEST(test_write_verify_and_corruption_detection);
     RUN_TEST(test_fault_injection_recovery_and_listing);
+    RUN_TEST(test_reader_lease_and_deinit_safety);
 #ifdef _WIN32
     RUN_TEST(test_concurrent_multithreaded_access);
 #endif

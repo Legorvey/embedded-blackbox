@@ -10,7 +10,7 @@
 [![RTOS](https://img.shields.io/badge/RTOS-FreeRTOS-0F766E?style=flat-square)](components/blackbox_storage/CMakeLists.txt)
 [![Storage](https://img.shields.io/badge/Storage-SDSPI%20%2B%20FATFS%20VFS-0369A1?style=flat-square)](components/blackbox_storage/include/blackbox_storage.h)
 [![Local Firmware Build](https://img.shields.io/badge/Local%20Build-PASS%20(esp32s3)-15803D?style=flat-square)](evidence/build-and-test-log.txt)
-[![Host Tests](https://img.shields.io/badge/Host%20Tests-8%2F8%20PASS-15803D?style=flat-square)](tests/run_tests.ps1)
+[![Host Tests](https://img.shields.io/badge/Host%20Tests-9%2F9%20PASS-15803D?style=flat-square)](evidence/phase11-reader-lease-host-test-log.txt)
 [![Hardware Status](https://img.shields.io/badge/Hardware-UNVERIFIED%20ON%20HARDWARE-D97706?style=flat-square)](docs/07-HARDWARE-BRINGUP-CHECKLIST.md)
 
 <p align="center"><em>Proyek kelompok mata kuliah <strong>Sistem Tertanam (Embedded Systems)</strong> untuk merekam data gerak berbasis pemicu (pre-event &amp; post-event) ke kartu microSD dengan integritas berkas terverifikasi CRC-32.</em></p>
@@ -22,9 +22,30 @@
 > **Anggota Tim / Integrator (`Core`, `ADXL345`, `Interface`, atau Ketua Tim)?**  
 > Mulai dari [**`TEAM_HANDOFF.md`**](TEAM_HANDOFF.md) — pintu masuk utama serah terima komponen `blackbox_storage` yang merangkum apa yang sudah selesai, status verifikasi vs `UNVERIFIED ON HARDWARE`, file sumber yang perlu disalin, peta bacaan per peran, syarat integrasi antar-modul, dan langkah lanjutan tim. Untuk pemetaan kepemilikan lima modul tim dan rencana impor monorepo bertahap (Phase 7–15), lihat [**`TEAM_MODULES.md`**](TEAM_MODULES.md) dan [**`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`**](docs/08-SYSTEM-INTEGRATION-ROADMAP.md).
 
-> **Catatan Penting Ruang Lingkup & Keselamatan:**  
+> **Catatan Penting Ruang Lingkup, Arsitektur & Keselamatan:**  
 > 1. Proyek ini adalah **prototipe pembelajaran akademis**, bukan perekam kecelakaan kendaraan tersertifikasi keselamatan (*safety-certified crash recorder*).  
-> 2. Repositori ini **berfokus pada komponen `blackbox_storage` dan aplikasi *starter* minimal (`main/main.c`)**, bukan sistem utuh 5 modul tim. Pengujian pada board fisik ESP32-S3 dan kartu microSD nyata masih berstatus **`UNVERIFIED ON HARDWARE`**.
+> 2. **Status Arsitektur:** Baseline yang disetujui tetap arsitektur **Motion Event Black Box** (5 modul ESP-IDF). Usulan alternatif (*DC Power Glitch Blackbox*) telah dievaluasi pada Phase 11B dengan rekomendasi mempertahankan arsitektur Motion; keputusan final tim masih **tertunda (*pending*)**.  
+> 3. **Isi Repositori vs Eksternal:** Repositori (dan arsip ZIP GitHub) ini **baru berisi implementasi penuh komponen `blackbox_storage` dan *starter* `main/main.c`**. Komponen IMU dan Interface saat ini berada di *workbench* lokal eksternal (tidak ikut terunduh dalam ZIP), `blackbox_core` belum diterima, dan pengujian fisik ESP32-S3 + microSD masih **`UNVERIFIED ON HARDWARE`**.
+
+---
+
+### New Here? / Mulai dari Sini
+
+Pilih jalur tercepat sesuai peran dan tujuan Anda:
+
+| Siapa Anda? | Mulai dari Sini | Tujuan Utama |
+|---|---|---|
+| **Pemula Sistem Tertanam** | [`START_HERE.md`](START_HERE.md) · [`docs/LEARNING_GUIDE.md`](docs/LEARNING_GUIDE.md) · [`docs/GLOSSARY.md`](docs/GLOSSARY.md) | Memahami ESP32-S3, SPI/I2C, microSD/FATFS, FreeRTOS, dan istilah proyek dari nol |
+| **Anggota Tim / Integrator** | [`TEAM_HANDOFF.md`](TEAM_HANDOFF.md) · [`TEAM_MODULES.md`](TEAM_MODULES.md) · [`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`](docs/08-SYSTEM-INTEGRATION-ROADMAP.md) | Memetakan 5 modul tim, batas *workbench* eksternal, kontrak API, & blocker terbuka |
+| **Dosen / Penilai** | [`docs/00-PETA-KONTEKS.md`](docs/00-PETA-KONTEKS.md) · [`docs/03-PENGUJIAN-DAN-BUKTI.md`](docs/03-PENGUJIAN-DAN-BUKTI.md) · [`evidence/build-and-test-log.txt`](evidence/build-and-test-log.txt) | Memeriksa acuan tugas, metrik uji terukur, dan pemisahan host test vs hardware fisik |
+| **Pengembang Kode** | [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md) · [`docs/02-KONTRAK-INTEGRASI.md`](docs/02-KONTRAK-INTEGRASI.md) · [`AGENTS.md`](AGENTS.md) | Menelusuri alur eksekusi `blackbox_storage.c`, kontrak memori/mutex, & aturan kerja |
+| **Belajar Berbantuan AI** | [`AI_CONTEXT.md`](AI_CONTEXT.md) · [`docs/AI_READING_ROUTER.md`](docs/AI_READING_ROUTER.md) · [`AI_PROMPTS.md`](AI_PROMPTS.md) | Mengunggah repositori/ZIP ke asisten AI agar langsung paham konteks tanpa riwayat chat |
+
+#### Belajar Menggunakan AI (Melalui Fitur Native `Download ZIP` GitHub)
+Repositori ini dirancang mandiri (*self-contained*) sehingga tidak perlu mengunduh arsip terpisah; gunakan langsung fitur bawaan GitHub:
+1. Di halaman repositori GitHub, pilih branch yang diinginkan (pilih **`feat/system-integration`** untuk dokumentasi edukatif terbaru, karena branch `main` hanya memuat revisi baseline awal), lalu klik **Code → Download ZIP**.
+2. Unggah berkas `.zip` hasil unduhan tersebut ke asisten AI yang mendukung inspeksi arsip. *(Catatan: tidak semua layanan AI mendukung pembacaan `.zip` secara langsung; jika tidak didukung, ekstrak ZIP terlebih dahulu lalu unggah `AI_CONTEXT.md`, `README.md`, `components/blackbox_storage/include/blackbox_storage.h`, `components/blackbox_storage/blackbox_storage.c`, dan `main/main.c`.)*
+3. Salin *prompt* siap pakai berbahasa Indonesia dari [`AI_PROMPTS.md`](AI_PROMPTS.md) untuk mulai belajar dari nol, bedah kode, kuis lisan, atau persiapan presentasi.
 
 ---
 
@@ -73,11 +94,11 @@ Rancangan lengkap tim membagi sistem ke dalam **5 komponen reusable ESP-IDF**. N
 
 | No | Komponen Tim | Tanggung Jawab Utama | Status di Repositori Ini |
 |---|---|---|---|
-| 1 | `blackbox_imu_i2c` | Akuisisi sensor MPU6050 (akselerometer + giroskop) via I2C | `PLANNED / PENDING INTEGRATION` |
-| 2 | `blackbox_imu_spi` | Akuisisi sensor akselerometer ADXL345 via SPI | `PLANNED / PENDING INTEGRATION` |
-| 3 | **`blackbox_storage`** | **Mount microSD (SDSPI + FATFS VFS), serialisasi CSV `v1`, siklus `.TMP` -> `.CSV`, verifikasi CRC-32, listing aman** | **`IMPLEMENTED` (Fokus Repositori Ini)** |
-| 4 | `blackbox_interface` | Indikator lokal (OLED/LED), Wi-Fi SoftAP, & HTTP server untuk daftar/unduh file `.CSV` | `PLANNED / PENDING INTEGRATION` |
-| 5 | `blackbox_core` | Orkestrasi task/queue FreeRTOS, *rolling buffer*, deteksi event, & *state machine* | `PLANNED / PENDING INTEGRATION` |
+| 1 | `blackbox_imu_i2c` | Akuisisi sensor MPU6050 (akselerometer + giroskop) via I2C | `HARDENED DI WORKBENCH EKSTERNAL` *(tidak ada di ZIP; tunggu izin kontributor)* |
+| 2 | `blackbox_imu_spi` | Akuisisi sensor akselerometer ADXL345 via SPI | `HARDENED DI WORKBENCH EKSTERNAL` *(tidak ada di ZIP; tunggu izin kontributor)* |
+| 3 | **`blackbox_storage`** | **Mount microSD (SDSPI + FATFS VFS), serialisasi CSV `v1`, siklus `.TMP` -> `.CSV`, verifikasi CRC-32, listing aman, & *reader lease* Phase 11** | **`IMPLEMENTED` (Ada di Repositori/ZIP Ini)** |
+| 4 | `blackbox_interface` | Indikator lokal (LED/OLED opsional), Wi-Fi SoftAP, & HTTP server untuk daftar/unduh file `.CSV` | `INTEGRATED DI WORKBENCH EKSTERNAL` *(tidak ada di ZIP; tunggu izin kontributor)* |
+| 5 | `blackbox_core` | Orkestrasi task/queue FreeRTOS, *rolling buffer*, deteksi event, & *state machine* | `PLANNED / BELUM DITERIMA` *(menunggu sumber dari Trialdy)* |
 
 ---
 
@@ -88,9 +109,9 @@ Verifikasi terkini tercatat pada [`evidence/build-and-test-log.txt`](evidence/bu
 | Aspek Verifikasi | Label Status | Detail Faktual Terverifikasi |
 |---|---|---|
 | API & implementasi `blackbox_storage` | `IMPLEMENTED` | [`blackbox_storage.h`](components/blackbox_storage/include/blackbox_storage.h), [`blackbox_storage.c`](components/blackbox_storage/blackbox_storage.c), [`CMakeLists.txt`](components/blackbox_storage/CMakeLists.txt) |
-| Unit, fault-injection & concurrency test (host) | `VERIFIED ON HOST` | **8/8 suite PASS** (`0 failed`) via [`tests/run_tests.ps1`](tests/run_tests.ps1) pada MinGW GCC `4.9.2` & MATLAB `lcc64` *(data simulasi host)* |
-| Cross-compile objek target `esp32s3` | `VERIFIED ON HOST` | `blackbox_storage_esp32s3.o` (`148.936` B), `main_esp32s3.o` (`15.004` B) dengan `-Wall -Wextra -Werror` (`0 warnings`) |
-| Full build firmware ESP-IDF (`idf.py build`) | `VERIFIED BY FULL FIRMWARE BUILD` | ESP-IDF `v5.4.4` (`esp32s3`, CMake `3.30.2`, Ninja `1.12.1`) sukses `0 warnings`: `embedded_blackbox.bin` (`205.056` B), `bootloader.bin` (`20.928` B), `partition-table.bin` (`3.072` B), `libblackbox_storage.a` (`189.180` B) |
+| Unit, fault-injection, concurrency & reader-lease test (host) | `VERIFIED ON HOST` | **9/9 suite PASS** (`0 failed`) di MinGW GCC `4.9.2` & MATLAB `lcc64` via [`evidence/phase11-reader-lease-host-test-log.txt`](evidence/phase11-reader-lease-host-test-log.txt) (`2026-11-29`, pasca-`f6cf432`); log historis `8/8` tersimpan di [`evidence/build-and-test-log.txt`](evidence/build-and-test-log.txt) *(data simulasi host)* |
+| Cross-compile objek target `esp32s3` | `VERIFIED ON HOST` | `blackbox_storage_esp32s3.o` (`162.760` B), `main_esp32s3.o` (`15.004` B) dengan `-Wall -Wextra -Werror` (`0 warnings`) di [`evidence/phase11-reader-lease-host-test-log.txt`](evidence/phase11-reader-lease-host-test-log.txt) |
+| Full build firmware ESP-IDF (`idf.py build`) | `VERIFIED BY FULL FIRMWARE BUILD` *(baseline 2026-11-14)* | ESP-IDF `v5.4.4` (`esp32s3`) sukses `0 warnings` pada log [`evidence/build-and-test-log.txt`](evidence/build-and-test-log.txt): `embedded_blackbox.bin` (`205.056` B), `bootloader.bin` (`20.928` B), `partition-table.bin` (`3.072` B), `libblackbox_storage.a` (`189.180` B) |
 | Starter `main/main.c` di board fisik | `NOT YET VERIFIED ON HARDWARE` | Menjalankan smoke test CSV in-memory lalu **sengaja keluar dini** karena pin SPI masih `GPIO_NUM_NC` (`-1`) |
 | Mount, tulis, & baca kartu microSD fisik | `NOT YET VERIFIED ON HARDWARE` | Belum ada board ESP32-S3 terhubung, pin GPIO SPI belum final, & spesifikasi flash/PSRAM board belum dikonfirmasi |
 | Integrasi sensor (`MPU6050`, `ADXL345`) | `PLANNED / PENDING INTEGRATION` | Driver sensor milik Anggota 1 & 2 belum berada di repositori ini |
@@ -275,6 +296,11 @@ Seluruh kontrak publik didefinisikan di [`components/blackbox_storage/include/bl
 | `bb_storage_list_completed_events(...)` | `Interface` / `Core` | Cacah/daftar nama file `E*.CSV` selesai *(urutan FAT belum tersortir)* | `ESP_OK`, `ESP_ERR_INVALID_ARG`, `ESP_ERR_INVALID_STATE`, `ESP_FAIL` |
 | `bb_storage_is_completed_event_filename(f)` | `Interface` | Cek apakah basename berpola `E<7-hex-uppercase>.CSV` (`id != 0`) | `bool` (`true` / `false`) |
 | `bb_storage_self_test()` | `Core` / Diagnostik | Uji tulis/verifikasi/hapus non-destruktif menggunakan `BBTEST00` | `ESP_OK` atau kode error |
+| `bb_storage_get_runtime_info(...)` | `Interface` / `Core` | Baca `mount_point` aktif dan `max_open_files` saat mounted | `ESP_OK`, `ESP_ERR_INVALID_ARG`/`STATE`/`SIZE` |
+| `bb_storage_open_completed_event(...)` | `Interface` | Buka `.CSV` selesai dengan *reader lease* (sisakan 1 slot writer) | `ESP_OK`, `ESP_ERR_NO_MEM`, `ESP_ERR_NOT_FOUND` |
+| `bb_storage_read_event_chunk(...)` | `Interface` | Baca chunk dari reader terbuka **tanpa** menahan mutex Storage | `ESP_OK`, `ESP_ERR_INVALID_ARG`/`STATE`, `ESP_FAIL` |
+| `bb_storage_close_event_reader(...)` | `Interface` | Tutup `FILE *` dan lepas *reader lease* | `ESP_OK`, `ESP_ERR_INVALID_ARG`/`STATE` |
+| `bb_storage_get_active_reader_count()` | `Interface` / `Core` | Cek jumlah *reader lease* yang sedang aktif (`deinit` ditolak jika `> 0`) | `uint32_t` |
 
 ### Kontrak Integrasi Penting (`Core` & `Interface`)
 
@@ -413,7 +439,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run_tests.ps1
 | Tingkat Pengujian | Alat / Perintah | Yang Diverifikasi | Keterbatasan / Status |
 |---|---|---|---|
 | **1. Cross-Compile Target `esp32s3`** | `run_tests.ps1` Step 1 (`xtensa-esp32s3-elf-gcc` `-Wall -Wextra -Werror`) | Kompilasi `blackbox_storage.c` & `main.c` terhadap header SDK ESP-IDF `v5.4` | **PASS (`0 warnings`)** — hanya memeriksa kompilasi `.o`, bukan link penuh |
-| **2. Host Simulation Unit Tests** | `run_tests.ps1` Step 2 (`MinGW GCC 4.9.2 -std=gnu11` & `MATLAB lcc64`) | 8 suite: validasi pin/config, lifecycle & rollback mount/unmount, overflow guard, path 8.3, CSV `v1` + CRC `0x10BF5ABE`, 2048 sampel & korupsi CSV, 11 titik *fault injection* (`ENOSPC`/`EIO`/fsync/rename), listing, `BBTEST00` self-test, & konkurensi 4 thread Win32 | **PASS (`8/8` di kedua compiler)** — memakai stub host (`BB_STORAGE_HOST_TEST`), **bukan** FreeRTOS atau kartu SD fisik |
+| **2. Host Simulation Unit Tests** | `run_tests.ps1` Step 2 (`MinGW GCC 4.9.2 -std=gnu11` & `MATLAB lcc64`) | 9 suite: validasi pin/config, lifecycle & rollback, overflow guard, path 8.3, CSV `v1` + CRC `0x10BF5ABE`, 2048 sampel & korupsi CSV, 11 titik *fault injection*, *reader lease & deinit safety* (`f6cf432`), & konkurensi 4 thread Win32 | **PASS (`9/9` di kedua compiler, `2026-11-29`)** — memakai stub host (`BB_STORAGE_HOST_TEST`), **bukan** FreeRTOS/SD fisik; log historis `8/8` (`2026-11-14`) tetap tersimpan |
 | **3. Full ESP-IDF Firmware Build** | `idf.py build` & `idf.py size` (ESP-IDF `v5.4.4`) | Linking seluruh komponen ESP-IDF menghasilkan `.elf`, `.bin`, bootloader, & partition table | **PASS (`0 warnings`)** — lihat ukuran artefak di log bukti *(starter ELF hanya menautkan `1.186` B dari archive karena keluar dini di `GPIO_NUM_NC`)* |
 | **4. Uji Hardware Fisik microSD** | `idf.py flash monitor` + modul microSD 3.3V | Inisialisasi kartu fisik, integritas sinyal SPI, latensi tulis nyata, konsumsi arus, & kasus cabut kartu | **`NOT RUN / UNVERIFIED ON HARDWARE`** |
 
@@ -429,10 +455,13 @@ embedded-blackbox-storage-starter/
 │   └── pull_request_template.md          # Template PR dengan checklist bukti & risiko integrasi
 ├── .gitignore                            # Mengecualikan build/, sdkconfig, .vscode/, binary & file sensitif
 ├── AGENTS.md                             # Aturan kerja & batas lingkup untuk asisten pengkodean
+├── AI_CONTEXT.md                         # Konteks proyek mandiri (model-agnostic) untuk asisten AI
+├── AI_PROMPTS.md                         # Pustaka 12+ prompt belajar & handoff AI berbahasa Indonesia
 ├── CMakeLists.txt                        # Root proyek ESP-IDF (embedded_blackbox)
 ├── README.md                             # Dokumentasi utama proyek (berkas ini)
-├── START_HERE.md                         # Panduan orientasi cepat pengembang Storage
+├── START_HERE.md                         # Rute belajar cepat sesuai peran pengguna
 ├── TEAM_HANDOFF.md                       # Pintu masuk utama onboarding & serah terima untuk tim
+├── TEAM_MODULES.md                       # Inventaris 5 modul tim & peta monorepo target
 ├── sdkconfig.defaults                    # Konfigurasi default target esp32s3, FATFS_FS_LOCK=16, stack 6144
 ├── main/
 │   ├── CMakeLists.txt                    # Registrasi komponen main (REQUIRES blackbox_storage)
@@ -448,8 +477,9 @@ embedded-blackbox-storage-starter/
 │   ├── run_tests.ps1                     # Runner cross-compile esp32s3 + unit test host (GCC & lcc64)
 │   └── test_blackbox_storage_host.c      # 8 suite unit, fault-injection, CSV corruption & concurrency test
 ├── evidence/
-│   ├── build-and-test-log.txt            # Log aktual run_tests.ps1 & idf.py build/size ESP-IDF v5.4.4
-│   └── example-event-simulated.csv       # Contoh keluaran CSV v1 simulasi (441 B, CRC 0x10BF5ABE)
+│   ├── build-and-test-log.txt            # Log historis 2026-11-14 (8/8 host test & full build ESP-IDF v5.4.4)
+│   ├── example-event-simulated.csv       # Contoh keluaran CSV v1 simulasi (441 B, CRC 0x10BF5ABE)
+│   └── phase11-reader-lease-host-test-log.txt # Log aktual Phase 11 (9/9 host test & cross-compile pasca-f6cf432)
 ├── docs/
 │   ├── 00-PETA-KONTEKS.md                # Pemetaan instruksi dosen vs brief rancangan tim
 │   ├── 01-STORAGE-TUGAS-GUE.md           # Scope, milestone S0-S4, & status komponen Storage
@@ -458,7 +488,15 @@ embedded-blackbox-storage-starter/
 │   ├── 04-HANDOFF-PRESENTASI.md          # Panduan integrasi tim & naskah presentasi
 │   ├── 05-KEPUTUSAN-DAN-PERTANYAAN.md    # Log keputusan teknis & pertanyaan terbuka untuk tim
 │   ├── 06-BELAJAR-STORAGE.md             # Modul belajar bertahap SPI, SDSPI, FATFS, & FreeRTOS
-│   └── 07-HARDWARE-BRINGUP-CHECKLIST.md  # Checklist keselamatan kelistrikan 3.3V & bring-up microSD
+│   ├── 07-HARDWARE-BRINGUP-CHECKLIST.md  # Checklist keselamatan kelistrikan 3.3V & bring-up microSD
+│   ├── 08-SYSTEM-INTEGRATION-ROADMAP.md  # Roadmap integrasi bertahap (Phase 7-15) & blocker
+│   ├── 09-IMU-DRIVER-INTEGRATION.md      # Audit & hardening dual-IMU di workbench eksternal
+│   ├── 10-INTERFACE-COMPATIBILITY.md     # Migrasi Interface ke ESP-IDF v5.4.4 di workbench eksternal
+│   ├── 11-STORAGE-INTERFACE-INTEGRATION.md # Integrasi Storage-Interface & kandidat OLED di workbench
+│   ├── 12-HARDWARE-AND-CONFIGURATION.md  # Anggaran memori, partisi, & checklist konfigurasi hardware
+│   ├── CODE_WALKTHROUGH.md               # Peta baca kode sumber sesuai urutan eksekusi aktual
+│   ├── GLOSSARY.md                       # Glosarium ringkas istilah proyek (Bahasa Indonesia)
+│   └── LEARNING_GUIDE.md                 # Kurikulum belajar bertahap Level 1-6 untuk pemula
 ├── prompts/
 │   └── ANTIGRAVITY-STORAGE-MASTER.md     # Prompt acuan pengembangan komponen Storage
 └── source_refs/
@@ -517,9 +555,17 @@ embedded-blackbox-storage-starter/
 | [`TEAM_HANDOFF.md`](TEAM_HANDOFF.md) | **Seluruh anggota tim** (`Core`, `SPI`, `Interface`, Ketua) | **Pintu masuk utama serah terima:** status, file integrasi, peta bacaan per peran, syarat modul, & langkah lanjutan |
 | [`TEAM_MODULES.md`](TEAM_MODULES.md) | **Seluruh anggota tim & koordinator integrasi** | **Inventaris lima modul tim:** kepemilikan terkonfirmasi vs belum, sumber kanonis, & urutan impor monorepo |
 | [`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`](docs/08-SYSTEM-INTEGRATION-ROADMAP.md) | **Ketua tim, integrator, & semua pemilik modul** | **Roadmap integrasi bertahap (Phase 7–15)** beserta matriks 18 blocker integrasi terbuka |
-| [`docs/09-IMU-DRIVER-INTEGRATION.md`](docs/09-IMU-DRIVER-INTEGRATION.md) | **Tim IMU, `Core`, & koordinator integrasi** | **Audit teknis dual-IMU (`ADXL345` & `MPU6050`),** verifikasi build terisolasi ESP-IDF `v5.4.4`, & gerbang izin kontributor |
-| [`START_HERE.md`](START_HERE.md) | Pemilik komponen & kontributor baru | Urutan langkah mempelajari repositori & aturan Git lokal |
-| [`docs/06-BELAJAR-STORAGE.md`](docs/06-BELAJAR-STORAGE.md) | **Pemula / Presentasi Mahasiswa** | Penjelasan ramah pemula: SPI, SDSPI, FATFS, VFS, `.TMP -> .CSV`, & FreeRTOS |
+| [`docs/09-IMU-DRIVER-INTEGRATION.md`](docs/09-IMU-DRIVER-INTEGRATION.md) | **Tim IMU, `Core`, & koordinator integrasi** | **Hardening dual-IMU (`ADXL345` & `MPU6050`),** regresi host `9/9 PASS`, build/ELF ESP-IDF `v5.4.4` di workbench, & gerbang izin kontributor |
+| [`docs/10-INTERFACE-COMPATIBILITY.md`](docs/10-INTERFACE-COMPATIBILITY.md) | **Tim `Interface`, `Core`, & koordinator integrasi** | **Migrasi native ESP-IDF `v5.4.4` & hardening `blackbox_interface`,** uji host `10/10 PASS`, build/ELF di workbench, & gerbang izin kontributor |
+| [`docs/11-STORAGE-INTERFACE-INTEGRATION.md`](docs/11-STORAGE-INTERFACE-INTEGRATION.md) | **Tim `Interface`, `Storage`, & `Core`** | **Integrasi Storage–Interface Phase 10:** listing & unduhan CSV ber-chunk, keamanan query, kandidat OLED SSD1306, analisis IRAM/DIRAM/partisi, & uji `16/16 PASS` di workbench |
+| [`START_HERE.md`](START_HERE.md) | Pemula, mahasiswa, & kontributor baru | 6 rute belajar cepat & aturan Git lokal |
+| [`AI_CONTEXT.md`](AI_CONTEXT.md) | **Asisten AI & pembelajar berbantuan AI** | **Konteks proyek mandiri (*model-agnostic*):** arsitektur, kontrak, status ZIP vs eksternal, & riwayat |
+| [`AI_PROMPTS.md`](AI_PROMPTS.md) | **Mahasiswa & pembelajar berbantuan AI** | **Pustaka 12+ *prompt* siap pakai** (pemula total, bedah kode, kuis lisan, presentasi, troubleshooting) |
+| [`docs/LEARNING_GUIDE.md`](docs/LEARNING_GUIDE.md) | **Pemula / Mahasiswa** | Kurikulum belajar bertahap Level 1–6 (Embedded dasar, SPI/I2C, SD/FATFS, FreeRTOS, HTTP, Verifikasi) |
+| [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md) | **Mahasiswa & Pengembang** | Peta penelusuran kode sumber sesuai urutan eksekusi aktual (`app_main` → `init` → `write` → `lease` → `deinit`) |
+| [`docs/GLOSSARY.md`](docs/GLOSSARY.md) | **Semua pembaca** | Glosarium istilah teknis proyek (ESP32-S3, SDSPI, CRC-32, VFS, *reader lease*, DIRAM, dll.) |
+| [`docs/12-HARDWARE-AND-CONFIGURATION.md`](docs/12-HARDWARE-AND-CONFIGURATION.md) | **Integrator & Penguji Hardware** | Anggaran memori DIRAM/partisi ESP32-S3, kapasitas 2048 sampel, & checklist konfigurasi hardware |
+| [`docs/06-BELAJAR-STORAGE.md`](docs/06-BELAJAR-STORAGE.md) | **Pemula / Presentasi Mahasiswa** | Penjelasan ramah pemula khusus Storage: SPI, SDSPI, FATFS, VFS, `.TMP -> .CSV`, & FreeRTOS |
 | [`components/blackbox_storage/README.md`](components/blackbox_storage/README.md) | Pengembang komponen | Ringkasan API publik, skema CSV `v1`, provenance upstream, & batasan teknis |
 | [`docs/02-KONTRAK-INTEGRASI.md`](docs/02-KONTRAK-INTEGRASI.md) | Tim `Core`, `ADXL345`, & `Interface` | Kontrak struktur data, kepemilikan buffer, bus SPI, & aturan konkurensi VFS |
 | [`docs/05-KEPUTUSAN-DAN-PERTANYAAN.md`](docs/05-KEPUTUSAN-DAN-PERTANYAAN.md) | Ketua tim & semua anggota | Log keputusan teknis & pertanyaan integrasi yang menunggu kesepakatan tim |
@@ -531,7 +577,7 @@ embedded-blackbox-storage-starter/
 | [`source_refs/README.md`](source_refs/README.md) | Pengembang | Tautan referensi resmi Espressif ESP-IDF `v5.4` untuk target `esp32s3` |
 
 **Urutan Baca yang Disarankan untuk Pemula:**  
-[`START_HERE.md`](START_HERE.md) → [`docs/06-BELAJAR-STORAGE.md`](docs/06-BELAJAR-STORAGE.md) → [`components/blackbox_storage/README.md`](components/blackbox_storage/README.md) → [`docs/02-KONTRAK-INTEGRASI.md`](docs/02-KONTRAK-INTEGRASI.md) → [`docs/07-HARDWARE-BRINGUP-CHECKLIST.md`](docs/07-HARDWARE-BRINGUP-CHECKLIST.md).
+[`START_HERE.md`](START_HERE.md) → [`docs/LEARNING_GUIDE.md`](docs/LEARNING_GUIDE.md) → [`docs/06-BELAJAR-STORAGE.md`](docs/06-BELAJAR-STORAGE.md) → [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md) → [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 
 ---
 

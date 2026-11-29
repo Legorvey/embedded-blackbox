@@ -481,6 +481,46 @@ esp_err_t bb_storage_list_completed_events(char out_filenames[][BB_STORAGE_MAX_F
  */
 esp_err_t bb_storage_self_test(void);
 
+/** Maximum number of concurrent completed-event readers (reserves 1 slot for writer). */
+#define BB_STORAGE_MAX_READER_SLOTS 15U
+
+/** Opaque handle for an active completed-event file reader lease. */
+typedef struct bb_storage_event_reader_s bb_storage_event_reader_t;
+
+/**
+ * @brief Query runtime mount point and configured max_open_files.
+ */
+esp_err_t bb_storage_get_runtime_info(char *out_mount_point,
+                                      size_t mount_point_size,
+                                      int *out_max_open_files);
+
+/**
+ * @brief Open a completed event CSV file for chunked reading while holding a reader lease.
+ *        Reserves at least 1 open-file slot for the writer and prevents deinit() while active.
+ *        Does not hold the Storage mutex during subsequent chunk reads.
+ */
+esp_err_t bb_storage_open_completed_event(const char *filename,
+                                          bb_storage_event_reader_t **out_reader,
+                                          uint64_t *out_file_size);
+
+/**
+ * @brief Read a chunk from an open completed-event reader without holding the Storage mutex.
+ */
+esp_err_t bb_storage_read_event_chunk(bb_storage_event_reader_t *reader,
+                                      void *out_buf,
+                                      size_t buf_size,
+                                      size_t *out_bytes_read);
+
+/**
+ * @brief Close a completed-event reader and release its lease.
+ */
+esp_err_t bb_storage_close_event_reader(bb_storage_event_reader_t *reader);
+
+/**
+ * @brief Return the number of currently active completed-event readers.
+ */
+uint32_t bb_storage_get_active_reader_count(void);
+
 #ifdef BB_STORAGE_HOST_TEST
 /**
  * @brief Fault-injection hooks available ONLY in host-side unit test builds (`BB_STORAGE_HOST_TEST`).

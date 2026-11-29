@@ -1,35 +1,59 @@
-# START HERE — Embedded Black Box / Storage
+# START HERE — Pintu Masuk Cepat Embedded Event Black Box
 
-> **Untuk pemilik komponen `blackbox_storage`.** Repositori ini (`https://github.com/Legorvey/embedded-blackbox.git`) sudah berisi implementasi komponen `components/blackbox_storage/`, suite pengujian host/cross-compile di `tests/`, bukti verifikasi di `evidence/`, serta dokumentasi teknis di `docs/`. Firmware telah **lulus full build ESP-IDF `v5.4.4` (`esp32s3`)**, namun tetap jaga kejujuran status pengujian: **jangan mengklaim pengujian hardware microSD fisik sudah lulus sebelum benar-benar dijalankan pada board ESP32-S3 (`UNVERIFIED ON HARDWARE`).**
->
-> **Jika kamu rekan tim (`Core`, `ADXL345 SPI`, `MPU6050 I2C`, `Interface`, atau Ketua Tim):** mulai dari [**`TEAM_HANDOFF.md`**](TEAM_HANDOFF.md) untuk serah terima `blackbox_storage`, lalu cek [**`TEAM_MODULES.md`**](TEAM_MODULES.md) dan [**`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`**](docs/08-SYSTEM-INTEGRATION-ROADMAP.md) untuk peta lima modul dan roadmap integrasi bertahap.
+Selamat datang di repositori **Embedded Event Black Box** (target **ESP32-S3**, **ESP-IDF v5.4.4**).  
+Repositori ini berisi implementasi penuh komponen **`blackbox_storage`** (`components/blackbox_storage/`), *starter* minimal (`main/main.c`), suite pengujian host (`tests/`), bukti verifikasi (`evidence/`), dan dokumentasi teknis (`docs/`).
 
-## Urutan praktis untuk mempelajari & melanjutkan repo ini
+> **Penting sebelum mulai:**  
+> - Pengujian fisik di board ESP32-S3 dan kartu microSD nyata masih berstatus **`UNVERIFIED ON HARDWARE`** (pin SPI default masih `GPIO_NUM_NC` / `-1`).  
+> - Driver sensor IMU (`blackbox_imu_spi`, `blackbox_imu_i2c`) dan antarmuka (`blackbox_interface`) berada di *workbench* eksternal (tidak ada di arsip ZIP ini), sedangkan `blackbox_core` belum diterima.
 
-1. **Pahami batas ruang lingkup & keamanan** di [`AGENTS.md`](AGENTS.md) dan [`README.md`](README.md).
-2. **Baca dokumentasi komponen & tim** (15–20 menit):
-   - [`docs/00-PETA-KONTEKS.md`](docs/00-PETA-KONTEKS.md) — sumber tugas dosen vs rancangan kelompok.
-   - [`docs/01-STORAGE-TUGAS-GUE.md`](docs/01-STORAGE-TUGAS-GUE.md) — scope kerja & status milestone `S0–S4`.
-   - [`docs/02-KONTRAK-INTEGRASI.md`](docs/02-KONTRAK-INTEGRASI.md) — kontrak API ke `blackbox_core` & `blackbox_interface`.
-   - [`docs/06-BELAJAR-STORAGE.md`](docs/06-BELAJAR-STORAGE.md) — materi belajar SPI, SDSPI, FATFS, mutex FreeRTOS, dan alur `.TMP` -> `.CSV`.
-3. **Jalankan verifikasi lokal** kapan saja melalui PowerShell di root proyek:
+---
+
+## Pilih Rute Anda
+
+### 1. Saya belum tahu apa-apa tentang sistem tertanam
+Mulai dari konsep dasar sebelum membaca kode C:
+1. [`docs/LEARNING_GUIDE.md`](docs/LEARNING_GUIDE.md) — kurikulum bertahap Level 1–6 (mikrokontroler, SPI/I2C, microSD/FATFS, FreeRTOS, HTTP, dan pengujian).
+2. [`docs/GLOSSARY.md`](docs/GLOSSARY.md) — kamus ringkas istilah teknis proyek.
+3. [`README.md`](README.md) — gambaran besar arsitektur sistem 5 modul.
+
+### 2. Saya perlu memahami komponen `blackbox_storage`
+Pelajari cara kerja penyimpanan `.TMP -> .CSV`, CRC-32, mutex, dan *reader lease*:
+1. [`docs/06-BELAJAR-STORAGE.md`](docs/06-BELAJAR-STORAGE.md) — pengantar khusus Storage (SPI, SDSPI, FATFS, VFS).
+2. [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md) — penelusuran baris demi baris sesuai alur eksekusi.
+3. [`components/blackbox_storage/README.md`](components/blackbox_storage/README.md) & [`components/blackbox_storage/include/blackbox_storage.h`](components/blackbox_storage/include/blackbox_storage.h).
+
+### 3. Saya perlu mempresentasikan proyek ini
+Siapkan penjelasan arsitektur, bukti uji, dan jawaban jujur tentang status hardware:
+1. [`docs/04-HANDOFF-PRESENTASI.md`](docs/04-HANDOFF-PRESENTASI.md) — naskah presentasi & tanya-jawab.
+2. [`docs/03-PENGUJIAN-DAN-BUKTI.md`](docs/03-PENGUJIAN-DAN-BUKTI.md) — tabel verifikasi & rujukan log bukti.
+3. [`docs/00-PETA-KONTEKS.md`](docs/00-PETA-KONTEKS.md) — pemisahan bahan dosen vs rancangan kelompok.
+4. Gunakan **Prompt 5** di [`AI_PROMPTS.md`](AI_PROMPTS.md) jika ingin latihan tanya-jawab dengan AI.
+
+### 4. Saya perlu mem-build firmware & menjalankan pengujian
+1. Ikuti panduan *ESP-IDF 5.4.4 PowerShell* di [`README.md`](README.md#memulai-di-windows-dengan-esp-idf-v544) (`idf.py set-target esp32s3` dan `idf.py build`).
+2. Jalankan suite uji host & cross-compile di root proyek:
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run_tests.ps1
    ```
-   Perintah ini memverifikasi kompilasi objek target `esp32s3` (`xtensa-esp32s3-elf-gcc` + header ESP-IDF v5.4) serta **8 suite unit, fault-injection, & concurrency test** di host.
-4. **Cek pertanyaan integrasi yang masih terbuka** di [`docs/05-KEPUTUSAN-DAN-PERTANYAAN.md`](docs/05-KEPUTUSAN-DAN-PERTANYAAN.md) sebelum sinkronisasi dengan Core, ADXL345 (`blackbox_imu_spi`), dan Interface.
-5. **Saat serah terima / presentasi** ke tim, arahkan anggota tim ke pintu masuk utama [`TEAM_HANDOFF.md`](TEAM_HANDOFF.md), serta gunakan naskah & detail integrasi di [`docs/04-HANDOFF-PRESENTASI.md`](docs/04-HANDOFF-PRESENTASI.md) dan bukti terverifikasi di [`docs/03-PENGUJIAN-DAN-BUKTI.md`](docs/03-PENGUJIAN-DAN-BUKTI.md).
-6. **Sebelum uji hardware fisik & flashing pertama kali**, ikuti seluruh daftar periksa keselamatan 3.3V, pemilihan GPIO, dan skenario uji bertahap di [`docs/07-HARDWARE-BRINGUP-CHECKLIST.md`](docs/07-HARDWARE-BRINGUP-CHECKLIST.md).
+3. **Jangan jalankan `idf.py flash`** sebelum seluruh checklist keselamatan kelistrikan `3.3V` dan pinout GPIO di [`docs/07-HARDWARE-BRINGUP-CHECKLIST.md`](docs/07-HARDWARE-BRINGUP-CHECKLIST.md) terpenuhi.
 
-## Alur kerja Git (repo sudah aktif)
+### 5. Saya perlu mengintegrasikan komponen tim saya (`Core`, `IMU`, `Interface`)
+1. [`TEAM_HANDOFF.md`](TEAM_HANDOFF.md) — panduan serah terima teknis `blackbox_storage`.
+2. [`TEAM_MODULES.md`](TEAM_MODULES.md) — inventaris 5 modul tim, sumber kanonis, & izin kontributor.
+3. [`docs/02-KONTRAK-INTEGRASI.md`](docs/02-KONTRAK-INTEGRASI.md) & [`docs/12-HARDWARE-AND-CONFIGURATION.md`](docs/12-HARDWARE-AND-CONFIGURATION.md) — kontrak API, memori, dan konfigurasi.
+4. [`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`](docs/08-SYSTEM-INTEGRATION-ROADMAP.md) & [`docs/05-KEPUTUSAN-DAN-PERTANYAAN.md`](docs/05-KEPUTUSAN-DAN-PERTANYAAN.md) — roadmap & blocker terbuka.
 
-- Repositori Git sudah diinisialisasi dan tersambung ke `origin` (`https://github.com/Legorvey/embedded-blackbox.git`). **Jangan menjalankan `git init` ulang.**
-- Gunakan branch fitur (misal `feat/blackbox-storage-hardening`) dan commit kecil per tujuan dengan format Conventional Commits.
-- **Jangan pernah commit** file PDF materi pribadi, screenshot WhatsApp, kredensial, ataupun artefak build (`build/`, `build_test_host/`, `*.o`, `*.exe`). Aturan pengecualian sudah diatur di [`.gitignore`](.gitignore).
+### 6. Saya ingin belajar menggunakan asisten AI (ChatGPT, Claude, Gemini, dll.)
+1. Baca [`AI_CONTEXT.md`](AI_CONTEXT.md) (konteks proyek lengkap yang mandiri untuk AI) dan [`docs/AI_READING_ROUTER.md`](docs/AI_READING_ROUTER.md) (peta bacaan hemat konteks).
+2. Pilih dan salin prompt siap pakai di [`AI_PROMPTS.md`](AI_PROMPTS.md) sesuai kebutuhan Anda.
 
-## Jangan sampai lupa
+---
 
-- **VS Code = editor**; **ESP-IDF = framework + build tools + driver**; **FreeRTOS = task scheduler**; **GitHub = kolaborasi/riwayat kode**.
-- `format_if_mount_failed` **wajib tetap `false`** (`bb_storage_init()` menolak `true` dengan `ESP_ERR_INVALID_ARG`).
-- Pin GPIO default sengaja disetel `GPIO_NUM_NC` (`-1`) sampai pinout board ESP32-S3 fisik dikonfirmasi bersama tim.
-- Lihat [`source_refs/README.md`](source_refs/README.md) untuk daftar referensi resmi ESP-IDF `v5.4`.
+## Urutan Baca Singkat yang Direkomendasikan
+`START_HERE.md` → [`README.md`](README.md) → [`docs/LEARNING_GUIDE.md`](docs/LEARNING_GUIDE.md) → [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md) → [`docs/03-PENGUJIAN-DAN-BUKTI.md`](docs/03-PENGUJIAN-DAN-BUKTI.md).
+
+## Aturan Git & Keselamatan Singkat
+- Branch integrasi tim aktif: `feat/system-integration` (jangan `git init` ulang; jangan commit `build/`, `sdkconfig`, `.vscode/`, kredensial, atau screenshot pribadi).
+- `format_if_mount_failed` **wajib tetap `false`** (`bb_storage_init()` menolak `true`).
+- Lihat [`AGENTS.md`](AGENTS.md) untuk aturan kerja lengkap asisten pengkodean dan [`source_refs/README.md`](source_refs/README.md) untuk tautan referensi resmi ESP-IDF v5.4.
