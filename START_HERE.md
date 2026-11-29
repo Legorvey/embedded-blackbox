@@ -1,59 +1,43 @@
-# START HERE — Pintu Masuk Cepat Embedded Event Black Box
+# START_HERE.md — Panduan Memulai Cepat
 
-Selamat datang di repositori **Embedded Event Black Box** (target **ESP32-S3**, **ESP-IDF v5.4.4**).  
-Repositori ini berisi implementasi penuh komponen **`blackbox_storage`** (`components/blackbox_storage/`), *starter* minimal (`main/main.c`), suite pengujian host (`tests/`), bukti verifikasi (`evidence/`), dan dokumentasi teknis (`docs/`).
-
-> **Penting sebelum mulai:**  
-> - Pengujian fisik di board ESP32-S3 dan kartu microSD nyata masih berstatus **`UNVERIFIED ON HARDWARE`** (pin SPI default masih `GPIO_NUM_NC` / `-1`).  
-> - Driver sensor IMU (`blackbox_imu_spi`, `blackbox_imu_i2c`) dan antarmuka (`blackbox_interface`) berada di *workbench* eksternal (tidak ada di arsip ZIP ini), sedangkan `blackbox_core` belum diterima.
+Selamat datang di repositori **Embedded Event Black Box**. Dokumen ini membantu Anda—baik mahasiswa yang baru belajar sistem tertanam, anggota tim yang akan mengintegrasikan modul, maupun asisten AI—memilih jalur baca yang paling efisien tanpa tersesat.
 
 ---
 
-## Pilih Rute Anda
+## 1. Sebelum Membaca Lebih Jauh: 4 Fakta Kunci Proyek
 
-### 1. Saya belum tahu apa-apa tentang sistem tertanam
-Mulai dari konsep dasar sebelum membaca kode C:
-1. [`docs/LEARNING_GUIDE.md`](docs/LEARNING_GUIDE.md) — kurikulum bertahap Level 1–6 (mikrokontroler, SPI/I2C, microSD/FATFS, FreeRTOS, HTTP, dan pengujian).
-2. [`docs/GLOSSARY.md`](docs/GLOSSARY.md) — kamus ringkas istilah teknis proyek.
-3. [`README.md`](README.md) — gambaran besar arsitektur sistem 5 modul.
-
-### 2. Saya perlu memahami komponen `blackbox_storage`
-Pelajari cara kerja penyimpanan `.TMP -> .CSV`, CRC-32, mutex, dan *reader lease*:
-1. [`docs/06-BELAJAR-STORAGE.md`](docs/06-BELAJAR-STORAGE.md) — pengantar khusus Storage (SPI, SDSPI, FATFS, VFS).
-2. [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md) — penelusuran baris demi baris sesuai alur eksekusi.
-3. [`components/blackbox_storage/README.md`](components/blackbox_storage/README.md) & [`components/blackbox_storage/include/blackbox_storage.h`](components/blackbox_storage/include/blackbox_storage.h).
-
-### 3. Saya perlu mempresentasikan proyek ini
-Siapkan penjelasan arsitektur, bukti uji, dan jawaban jujur tentang status hardware:
-1. [`docs/04-HANDOFF-PRESENTASI.md`](docs/04-HANDOFF-PRESENTASI.md) — naskah presentasi & tanya-jawab.
-2. [`docs/03-PENGUJIAN-DAN-BUKTI.md`](docs/03-PENGUJIAN-DAN-BUKTI.md) — tabel verifikasi & rujukan log bukti.
-3. [`docs/00-PETA-KONTEKS.md`](docs/00-PETA-KONTEKS.md) — pemisahan bahan dosen vs rancangan kelompok.
-4. Gunakan **Prompt 5** di [`AI_PROMPTS.md`](AI_PROMPTS.md) jika ingin latihan tanya-jawab dengan AI.
-
-### 4. Saya perlu mem-build firmware & menjalankan pengujian
-1. Ikuti panduan *ESP-IDF 5.4.4 PowerShell* di [`README.md`](README.md#memulai-di-windows-dengan-esp-idf-v544) (`idf.py set-target esp32s3` dan `idf.py build`).
-2. Jalankan suite uji host & cross-compile di root proyek:
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run_tests.ps1
-   ```
-3. **Jangan jalankan `idf.py flash`** sebelum seluruh checklist keselamatan kelistrikan `3.3V` dan pinout GPIO di [`docs/07-HARDWARE-BRINGUP-CHECKLIST.md`](docs/07-HARDWARE-BRINGUP-CHECKLIST.md) terpenuhi.
-
-### 5. Saya perlu mengintegrasikan komponen tim saya (`Core`, `IMU`, `Interface`)
-1. [`TEAM_HANDOFF.md`](TEAM_HANDOFF.md) — panduan serah terima teknis `blackbox_storage`.
-2. [`TEAM_MODULES.md`](TEAM_MODULES.md) — inventaris 5 modul tim, sumber kanonis, & izin kontributor.
-3. [`docs/02-KONTRAK-INTEGRASI.md`](docs/02-KONTRAK-INTEGRASI.md) & [`docs/12-HARDWARE-AND-CONFIGURATION.md`](docs/12-HARDWARE-AND-CONFIGURATION.md) — kontrak API, memori, dan konfigurasi.
-4. [`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`](docs/08-SYSTEM-INTEGRATION-ROADMAP.md) & [`docs/05-KEPUTUSAN-DAN-PERTANYAAN.md`](docs/05-KEPUTUSAN-DAN-PERTANYAAN.md) — roadmap & blocker terbuka.
-
-### 6. Saya ingin belajar menggunakan asisten AI (ChatGPT, Claude, Gemini, dll.)
-1. Baca [`AI_CONTEXT.md`](AI_CONTEXT.md) (konteks proyek lengkap yang mandiri untuk AI) dan [`docs/AI_READING_ROUTER.md`](docs/AI_READING_ROUTER.md) (peta bacaan hemat konteks).
-2. Pilih dan salin prompt siap pakai di [`AI_PROMPTS.md`](AI_PROMPTS.md) sesuai kebutuhan Anda.
+1. **Satu Proyek, Lima Modul:**
+   - **Storage (`blackbox_storage`)**: Lengkap & terverifikasi host di [`components/blackbox_storage/`](./components/blackbox_storage/README.md) (beserta [`tests/`](./tests/run_tests.ps1) dan [`evidence/`](./evidence/phase11-reader-lease-host-test-log.txt)).
+   - **IMU (`blackbox_imu_spi`, `blackbox_imu_i2c`)**: Kiriman asli (`blackbox_imu_sensors/`) dan versi *hardened* (`imu_integration_workbench/`) tersimpan sebagai direktori lokal (*git-ignored*) sambil menunggu izin publikasi kontributor. Kontrak publiknya ada di [`docs/modules/imu-spi/README.md`](./docs/modules/imu-spi/README.md) dan [`docs/modules/imu-i2c/README.md`](./docs/modules/imu-i2c/README.md).
+   - **Interface & OLED (`blackbox_interface`, `bb_oled_ssd1306`)**: Kiriman asli PlatformIO (`blackbox_interface/`) dan versi *hardened* ESP-IDF v5.4.4 (`interface_integration_workbench/`) tersimpan sebagai direktori lokal (*git-ignored*). Kontrak publiknya ada di [`docs/modules/interface/README.md`](./docs/modules/interface/README.md) dan [`docs/modules/oled/README.md`](./docs/modules/oled/README.md).
+   - **Core (`blackbox_core`)**: **Belum ada kode sumber** (`PLANNED`, tanggung jawab Trialdy). Kontraknya ada di [`docs/modules/core/README.md`](./docs/modules/core/README.md).
+2. **Satu Repositori Git Kanonis:** Direktori akar `Black Box/` adalah satu-satunya repositori Git proyek dengan tiga branch pengembangan (`main`, `feat/blackbox-storage-hardening`, `feat/system-integration`).
+3. **Status Hardware:** Seluruh sistem masih **`UNVERIFIED ON HARDWARE`**. Pin GPIO, varian board ESP32-S3, ukuran Flash/PSRAM, dan ketersediaan fisik OLED masih `TBD`.
+4. **Baseline Arsitektur:** Tetap **Motion Event Black Box**. Proposal *DC Power Glitch Blackbox* masih berstatus usulan lokal yang belum disetujui tim.
 
 ---
 
-## Urutan Baca Singkat yang Direkomendasikan
-`START_HERE.md` → [`README.md`](README.md) → [`docs/LEARNING_GUIDE.md`](docs/LEARNING_GUIDE.md) → [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md) → [`docs/03-PENGUJIAN-DAN-BUKTI.md`](docs/03-PENGUJIAN-DAN-BUKTI.md).
+## 2. Jalur Baca Berdasarkan Peran
 
-## Aturan Git & Keselamatan Singkat
-- Branch integrasi tim aktif: `feat/system-integration` (jangan `git init` ulang; jangan commit `build/`, `sdkconfig`, `.vscode/`, kredensial, atau screenshot pribadi).
-- `format_if_mount_failed` **wajib tetap `false`** (`bb_storage_init()` menolak `true`).
-- Lihat [`AGENTS.md`](AGENTS.md) untuk aturan kerja lengkap asisten pengkodean dan [`source_refs/README.md`](source_refs/README.md) untuk tautan referensi resmi ESP-IDF v5.4.
+### A. Mahasiswa / Pemula Sistem Tertanam
+1. Baca [`docs/project/overview.md`](./docs/project/overview.md) untuk memahami masalah yang dipecahkan Black Box.
+2. Buka [`docs/learning/README.md`](./docs/learning/README.md) dan ikuti urutan belajar bertahap:
+   - Fondasi: [`embedded-systems.md`](./docs/learning/embedded-systems.md) → [`microcontrollers-and-esp32-s3.md`](./docs/learning/microcontrollers-and-esp32-s3.md) → [`embedded-c.md`](./docs/learning/embedded-c.md)
+   - Periferal & OS: [`spi.md`](./docs/learning/spi.md) · [`i2c.md`](./docs/learning/i2c.md) · [`freertos.md`](./docs/learning/freertos.md) · [`fatfs-and-vfs.md`](./docs/learning/fatfs-and-vfs.md)
+3. Gunakan [`docs/learning/glossary-and-faq.md`](./docs/learning/glossary-and-faq.md) setiap kali menemukan istilah baru.
+
+### B. Anggota Tim & Integrator (`Core`, `IMU`, `Interface`, `Storage`)
+1. Pahami batas kepemilikan di [`TEAM_MODULES.md`](./TEAM_MODULES.md), [`TEAM_HANDOFF.md`](./TEAM_HANDOFF.md), dan [`docs/team/responsibilities-and-ownership.md`](./docs/team/responsibilities-and-ownership.md).
+2. Pelajari kontrak antar-modul di [`docs/architecture/data-contracts.md`](./docs/architecture/data-contracts.md) dan [`docs/architecture/bus-topology-and-resources.md`](./docs/architecture/bus-topology-and-resources.md).
+3. Cek modul spesifik Anda di [`docs/modules/README.md`](./docs/modules/README.md).
+4. Sebelum menyentuh hardware fisik, ikuti [`docs/hardware/hardware-bringup.md`](./docs/hardware/hardware-bringup.md).
+
+### C. Dosen / Penilai / Reviewer Teknis
+1. Lihat pemetaan kebutuhan akademik di [`docs/project/academic-requirements.md`](./docs/project/academic-requirements.md).
+2. Periksa matriks bukti jujur (host test vs cross-compile vs ELF link vs hardware fisik) di [`docs/verification/verification-status.md`](./docs/verification/verification-status.md).
+3. Tinjau arsitektur dan *trade-off* di [`docs/architecture/system-architecture.md`](./docs/architecture/system-architecture.md) dan [`docs/decisions/decision-log.md`](./docs/decisions/decision-log.md).
+
+### D. Asisten AI (Session Baru Tanpa Riwayat)
+1. Baca [`AGENTS.md`](./AGENTS.md) dan [`AI_CONTEXT.md`](./AI_CONTEXT.md).
+2. Gunakan [`docs/ai-handoff/READING_ROUTER.md`](./docs/ai-handoff/READING_ROUTER.md) agar hanya membuka berkas yang relevan dengan pertanyaan pengguna.
+3. Patuhi [`docs/ai-handoff/VERIFICATION_RULES.md`](./docs/ai-handoff/VERIFICATION_RULES.md) saat membedakan kode aktual, workbench lokal, rencana, dan hasil uji.

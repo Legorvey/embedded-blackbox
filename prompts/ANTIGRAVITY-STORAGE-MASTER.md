@@ -1,4 +1,4 @@
-# MASTER PROMPT FOR ANTIGRAVITY — `blackbox_storage`
+﻿# MASTER PROMPT FOR ANTIGRAVITY â€” `blackbox_storage`
 
 Copy this entire prompt into the agent while the **existing ESP-IDF project root** is open. If the project does not yet exist, the agent must first report that and propose a minimal scaffold; do not blindly create a second nested ESP-IDF project.
 
@@ -10,12 +10,12 @@ You are my senior embedded ESP-IDF pair programmer and technical documentation a
 
 Read these local files **first**, if present:
 1. `START_HERE.md`
-2. `docs/00-PETA-KONTEKS.md`
-3. `docs/01-STORAGE-TUGAS-GUE.md`
-4. `docs/02-KONTRAK-INTEGRASI.md`
-5. `docs/03-PENGUJIAN-DAN-BUKTI.md`
-6. `docs/04-HANDOFF-PRESENTASI.md`
-7. `docs/05-KEPUTUSAN-DAN-PERTANYAAN.md`
+2. `docs/project/overview.md`
+3. `docs/modules/storage/README.md`
+4. `docs/architecture/data-contracts.md`
+5. `docs/verification/verification-status.md`
+6. `docs/academic/report-and-presentation-guide.md`
+7. `docs/decisions/decision-log.md`
 8. `AGENTS.md`
 9. The team's original `embedded_blackbox_agent_brief.md` ONLY if supplied in the workspace; do not fabricate its path.
 
@@ -45,35 +45,35 @@ Implement a **reusable native ESP-IDF component** at `components/blackbox_storag
 7. A small, reusable API with clear ownership and threading/locking contract. Decide whether the initial file-write call is sync; if sync, **never call it from critical sampling task**. Asynchronous queue/task belongs only if justified and coordinated with Core.
 8. Logging (`ESP_LOGI/W/E`), reasonable memory limits, comments explaining WHY, doc with actual upstream source/version/license and exact changes.
 9. An objective test table and repeatable command instructions. Do not invent any benchmark numbers.
-10. Update `docs/04-HANDOFF-PRESENTASI.md` with actual current state (build result, hardware result, limitations, file links/paths and simple 30-second explanation).
+10. Update `docs/academic/report-and-presentation-guide.md` with actual current state (build result, hardware result, limitations, file links/paths and simple 30-second explanation).
 
-## Proceed in small phases — keep me informed
+## Proceed in small phases â€” keep me informed
 
-**Phase 0 — Inspect before changing:**
+**Phase 0 â€” Inspect before changing:**
 - Show project path, directory tree, `git status --short`, current branch, remotes (safely; don't reveal tokens), relevant `CMakeLists.txt`, `sdkconfig.defaults`, component structure, installed IDF version (`idf.py --version` or equivalent) and current target. Check for previous `blackbox_storage` code and preserve it.
 - Identify whether this is actually a valid ESP-IDF app or only a docs folder.
 - Identify any real blocker: no toolchain activation, wrong target, missing board/pins, or conflicting sensor SPI owner.
 - Propose a small file-change plan and **state assumptions**. Then implement what is safe using current setup.
 
-**Phase 1 — Isolated storage MVP:**
+**Phase 1 â€” Isolated storage MVP:**
 - Integrate/copy *ideas* from Espressif SDSPI example with proper attribution, not blindly paste full files.
 - Add a clean component API (document exact function signatures), safe mount/unmount behavior, error messages.
 - Start with `/sdcard` default mount and a tiny text or synthetic CSV test. Avoid uncontrolled allocations, huge buffers, hardcoded personal paths, autoformat. If hardware pin map unavailable, write a separate configurable demo and mark the firmware test blocked by hardware wiring rather than guessing.
 - Ensure CMake dependency declarations reflect actual headers/components and version.
 
-**Phase 2 — Event recording:**
-- Negotiate event record API with Core via `docs/02-KONTRAK-INTEGRASI.md`; where unresolved, isolate the adapter rather than hardcode a foreign event struct. Prefer small, explicit API.
+**Phase 2 â€” Event recording:**
+- Negotiate event record API with Core via `docs/architecture/data-contracts.md`; where unresolved, isolate the adapter rather than hardcode a foreign event struct. Prefer small, explicit API.
 - Event data includes format_version, event_id, timestamp convention, count, unit convention, and record completion. Optional checksum ONLY if tested.
 - Provide error-safe file lifecycle and status; file/listing API should expose completed event files to Interface without allowing access to partially written data.
 - Explain memory ownership clearly. If using async request queue, `enqueue` success != durable file write success; make completion status observable.
 
-**Phase 3 — Build and test:**
+**Phase 3 â€” Build and test:**
 - Execute actual `idf.py --version`, `idf.py build` (if toolchain accessible) without changing target repeatedly. Record exact commands and concise, genuine terminal excerpts.
 - If connected approved board + known correct SD wiring is available, flash/monitor **only with consent and correct port**, then do mount / write / readback / negative tests. If none is present, do NOT claim hardware tests.
 - Add a minimally invasive smoke-test path or documented test instructions; don't break existing team firmware just to run demo.
 - Measure one repeatable performance baseline vs improvement only if actual comparison can be made. If cannot, write 'not measured' with proposed methodology. Preserve evidence under `evidence/` if appropriate.
 
-**Phase 4 — Handoff + Git:**
+**Phase 4 â€” Handoff + Git:**
 - Update docs and README. Explain each public function in simple Indonesian, how to call it from Core and how Interface reads complete events.
 - Provide a tiny table: requirement, evidence, PASS/FAIL/NOT RUN, blocker.
 - Show full `git diff --stat`, `git status`, list of modified files. Suggest commit(s) for my review; DO NOT create GitHub repo, push, create branches, merge or commit automatically unless I explicitly ask.
