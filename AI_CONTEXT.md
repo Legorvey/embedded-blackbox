@@ -12,7 +12,7 @@
 
 Jika Anda adalah asisten AI yang baru menerima repositori atau arsip ZIP ini:
 
-1. **Mulai dari dokumen ini (`AI_CONTEXT.md`)** dan [`README.md`](README.md) untuk memahami batas ruang lingkup antara isi ZIP vs *workbench* eksternal.
+1. **Mulai dari dokumen ini (`AI_CONTEXT.md`)**, [`docs/AI_READING_ROUTER.md`](docs/AI_READING_ROUTER.md), dan [`README.md`](README.md) untuk memahami batas ruang lingkup antara isi ZIP vs *workbench* eksternal.
 2. **Verifikasi setiap klaim teknis ke kode sumber aktual** sebelum menjawab pertanyaan detail tentang API, perilaku, atau batas memori.
 3. **Ikuti hierarki sumber kebenaran berikut** (urutan tertinggi mengalahkan yang lebih rendah bila ada perbedaan):
    1. **Kode sumber & header C di repositori:** [`components/blackbox_storage/include/blackbox_storage.h`](components/blackbox_storage/include/blackbox_storage.h), [`components/blackbox_storage/blackbox_storage.c`](components/blackbox_storage/blackbox_storage.c), [`main/main.c`](main/main.c), [`sdkconfig.defaults`](sdkconfig.defaults), dan `CMakeLists.txt`.

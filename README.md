@@ -39,7 +39,7 @@ Pilih jalur tercepat sesuai peran dan tujuan Anda:
 | **Anggota Tim / Integrator** | [`TEAM_HANDOFF.md`](TEAM_HANDOFF.md) · [`TEAM_MODULES.md`](TEAM_MODULES.md) · [`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`](docs/08-SYSTEM-INTEGRATION-ROADMAP.md) | Memetakan 5 modul tim, batas *workbench* eksternal, kontrak API, & blocker terbuka |
 | **Dosen / Penilai** | [`docs/00-PETA-KONTEKS.md`](docs/00-PETA-KONTEKS.md) · [`docs/03-PENGUJIAN-DAN-BUKTI.md`](docs/03-PENGUJIAN-DAN-BUKTI.md) · [`evidence/build-and-test-log.txt`](evidence/build-and-test-log.txt) | Memeriksa acuan tugas, metrik uji terukur, dan pemisahan host test vs hardware fisik |
 | **Pengembang Kode** | [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md) · [`docs/02-KONTRAK-INTEGRASI.md`](docs/02-KONTRAK-INTEGRASI.md) · [`AGENTS.md`](AGENTS.md) | Menelusuri alur eksekusi `blackbox_storage.c`, kontrak memori/mutex, & aturan kerja |
-| **Belajar Berbantuan AI** | [`AI_CONTEXT.md`](AI_CONTEXT.md) · [`AI_PROMPTS.md`](AI_PROMPTS.md) | Mengunggah repositori/ZIP ke asisten AI agar langsung paham konteks tanpa riwayat chat |
+| **Belajar Berbantuan AI** | [`AI_CONTEXT.md`](AI_CONTEXT.md) · [`docs/AI_READING_ROUTER.md`](docs/AI_READING_ROUTER.md) · [`AI_PROMPTS.md`](AI_PROMPTS.md) | Mengunggah repositori/ZIP ke asisten AI agar langsung paham konteks tanpa riwayat chat |
 
 #### Belajar Menggunakan AI (Melalui Fitur Native `Download ZIP` GitHub)
 Repositori ini dirancang mandiri (*self-contained*) sehingga tidak perlu mengunduh arsip terpisah; gunakan langsung fitur bawaan GitHub:

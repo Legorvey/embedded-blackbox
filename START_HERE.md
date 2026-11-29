@@ -45,7 +45,7 @@ Siapkan penjelasan arsitektur, bukti uji, dan jawaban jujur tentang status hardw
 4. [`docs/08-SYSTEM-INTEGRATION-ROADMAP.md`](docs/08-SYSTEM-INTEGRATION-ROADMAP.md) & [`docs/05-KEPUTUSAN-DAN-PERTANYAAN.md`](docs/05-KEPUTUSAN-DAN-PERTANYAAN.md) — roadmap & blocker terbuka.
 
 ### 6. Saya ingin belajar menggunakan asisten AI (ChatGPT, Claude, Gemini, dll.)
-1. Baca [`AI_CONTEXT.md`](AI_CONTEXT.md) (konteks proyek lengkap yang mandiri untuk AI).
+1. Baca [`AI_CONTEXT.md`](AI_CONTEXT.md) (konteks proyek lengkap yang mandiri untuk AI) dan [`docs/AI_READING_ROUTER.md`](docs/AI_READING_ROUTER.md) (peta bacaan hemat konteks).
 2. Pilih dan salin prompt siap pakai di [`AI_PROMPTS.md`](AI_PROMPTS.md) sesuai kebutuhan Anda.
 
 ---
