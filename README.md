@@ -10,7 +10,7 @@
 [![RTOS](https://img.shields.io/badge/RTOS-FreeRTOS-0F766E?style=flat-square)](components/blackbox_storage/CMakeLists.txt)
 [![Storage](https://img.shields.io/badge/Storage-SDSPI%20%2B%20FATFS%20VFS-0369A1?style=flat-square)](components/blackbox_storage/include/blackbox_storage.h)
 [![Local Firmware Build](https://img.shields.io/badge/Local%20Build-PASS%20(esp32s3)-15803D?style=flat-square)](evidence/build-and-test-log.txt)
-[![Host Tests](https://img.shields.io/badge/Host%20Tests-8%2F8%20PASS-15803D?style=flat-square)](tests/run_tests.ps1)
+[![Host Tests](https://img.shields.io/badge/Host%20Tests-9%2F9%20PASS-15803D?style=flat-square)](evidence/phase11-reader-lease-host-test-log.txt)
 [![Hardware Status](https://img.shields.io/badge/Hardware-UNVERIFIED%20ON%20HARDWARE-D97706?style=flat-square)](docs/07-HARDWARE-BRINGUP-CHECKLIST.md)
 
 <p align="center"><em>Proyek kelompok mata kuliah <strong>Sistem Tertanam (Embedded Systems)</strong> untuk merekam data gerak berbasis pemicu (pre-event &amp; post-event) ke kartu microSD dengan integritas berkas terverifikasi CRC-32.</em></p>
@@ -108,9 +108,9 @@ Verifikasi terkini tercatat pada [`evidence/build-and-test-log.txt`](evidence/bu
 | Aspek Verifikasi | Label Status | Detail Faktual Terverifikasi |
 |---|---|---|
 | API & implementasi `blackbox_storage` | `IMPLEMENTED` | [`blackbox_storage.h`](components/blackbox_storage/include/blackbox_storage.h), [`blackbox_storage.c`](components/blackbox_storage/blackbox_storage.c), [`CMakeLists.txt`](components/blackbox_storage/CMakeLists.txt) |
-| Unit, fault-injection & concurrency test (host) | `VERIFIED ON HOST` | **8/8 suite PASS** (`0 failed`) via [`tests/run_tests.ps1`](tests/run_tests.ps1) pada MinGW GCC `4.9.2` & MATLAB `lcc64` *(data simulasi host)* |
-| Cross-compile objek target `esp32s3` | `VERIFIED ON HOST` | `blackbox_storage_esp32s3.o` (`148.936` B), `main_esp32s3.o` (`15.004` B) dengan `-Wall -Wextra -Werror` (`0 warnings`) |
-| Full build firmware ESP-IDF (`idf.py build`) | `VERIFIED BY FULL FIRMWARE BUILD` | ESP-IDF `v5.4.4` (`esp32s3`, CMake `3.30.2`, Ninja `1.12.1`) sukses `0 warnings`: `embedded_blackbox.bin` (`205.056` B), `bootloader.bin` (`20.928` B), `partition-table.bin` (`3.072` B), `libblackbox_storage.a` (`189.180` B) |
+| Unit, fault-injection, concurrency & reader-lease test (host) | `VERIFIED ON HOST` | **9/9 suite PASS** (`0 failed`) di MinGW GCC `4.9.2` & MATLAB `lcc64` via [`evidence/phase11-reader-lease-host-test-log.txt`](evidence/phase11-reader-lease-host-test-log.txt) (`2026-11-29`, pasca-`f6cf432`); log historis `8/8` tersimpan di [`evidence/build-and-test-log.txt`](evidence/build-and-test-log.txt) *(data simulasi host)* |
+| Cross-compile objek target `esp32s3` | `VERIFIED ON HOST` | `blackbox_storage_esp32s3.o` (`162.760` B), `main_esp32s3.o` (`15.004` B) dengan `-Wall -Wextra -Werror` (`0 warnings`) di [`evidence/phase11-reader-lease-host-test-log.txt`](evidence/phase11-reader-lease-host-test-log.txt) |
+| Full build firmware ESP-IDF (`idf.py build`) | `VERIFIED BY FULL FIRMWARE BUILD` *(baseline 2026-11-14)* | ESP-IDF `v5.4.4` (`esp32s3`) sukses `0 warnings` pada log [`evidence/build-and-test-log.txt`](evidence/build-and-test-log.txt): `embedded_blackbox.bin` (`205.056` B), `bootloader.bin` (`20.928` B), `partition-table.bin` (`3.072` B), `libblackbox_storage.a` (`189.180` B) |
 | Starter `main/main.c` di board fisik | `NOT YET VERIFIED ON HARDWARE` | Menjalankan smoke test CSV in-memory lalu **sengaja keluar dini** karena pin SPI masih `GPIO_NUM_NC` (`-1`) |
 | Mount, tulis, & baca kartu microSD fisik | `NOT YET VERIFIED ON HARDWARE` | Belum ada board ESP32-S3 terhubung, pin GPIO SPI belum final, & spesifikasi flash/PSRAM board belum dikonfirmasi |
 | Integrasi sensor (`MPU6050`, `ADXL345`) | `PLANNED / PENDING INTEGRATION` | Driver sensor milik Anggota 1 & 2 belum berada di repositori ini |
@@ -438,7 +438,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run_tests.ps1
 | Tingkat Pengujian | Alat / Perintah | Yang Diverifikasi | Keterbatasan / Status |
 |---|---|---|---|
 | **1. Cross-Compile Target `esp32s3`** | `run_tests.ps1` Step 1 (`xtensa-esp32s3-elf-gcc` `-Wall -Wextra -Werror`) | Kompilasi `blackbox_storage.c` & `main.c` terhadap header SDK ESP-IDF `v5.4` | **PASS (`0 warnings`)** — hanya memeriksa kompilasi `.o`, bukan link penuh |
-| **2. Host Simulation Unit Tests** | `run_tests.ps1` Step 2 (`MinGW GCC 4.9.2 -std=gnu11` & `MATLAB lcc64`) | Log `2026-11-14` menguji **8 suite** (validasi, lifecycle, CRC-32, 11 titik *fault injection*, listing, & 4 thread Win32). Commit `f6cf432` menambah suite ke-9 (`test_reader_lease_and_deinit_safety`) di `test_blackbox_storage_host.c` | **8/8 PASS tercatat di log `2026-11-14`** *(suite ke-9 perlu eksekusi ulang saat verifikasi lanjutan)* — memakai stub host (`BB_STORAGE_HOST_TEST`), **bukan** FreeRTOS/SD fisik |
+| **2. Host Simulation Unit Tests** | `run_tests.ps1` Step 2 (`MinGW GCC 4.9.2 -std=gnu11` & `MATLAB lcc64`) | 9 suite: validasi pin/config, lifecycle & rollback, overflow guard, path 8.3, CSV `v1` + CRC `0x10BF5ABE`, 2048 sampel & korupsi CSV, 11 titik *fault injection*, *reader lease & deinit safety* (`f6cf432`), & konkurensi 4 thread Win32 | **PASS (`9/9` di kedua compiler, `2026-11-29`)** — memakai stub host (`BB_STORAGE_HOST_TEST`), **bukan** FreeRTOS/SD fisik; log historis `8/8` (`2026-11-14`) tetap tersimpan |
 | **3. Full ESP-IDF Firmware Build** | `idf.py build` & `idf.py size` (ESP-IDF `v5.4.4`) | Linking seluruh komponen ESP-IDF menghasilkan `.elf`, `.bin`, bootloader, & partition table | **PASS (`0 warnings`)** — lihat ukuran artefak di log bukti *(starter ELF hanya menautkan `1.186` B dari archive karena keluar dini di `GPIO_NUM_NC`)* |
 | **4. Uji Hardware Fisik microSD** | `idf.py flash monitor` + modul microSD 3.3V | Inisialisasi kartu fisik, integritas sinyal SPI, latensi tulis nyata, konsumsi arus, & kasus cabut kartu | **`NOT RUN / UNVERIFIED ON HARDWARE`** |
 
@@ -476,8 +476,9 @@ embedded-blackbox-storage-starter/
 │   ├── run_tests.ps1                     # Runner cross-compile esp32s3 + unit test host (GCC & lcc64)
 │   └── test_blackbox_storage_host.c      # 8 suite unit, fault-injection, CSV corruption & concurrency test
 ├── evidence/
-│   ├── build-and-test-log.txt            # Log aktual run_tests.ps1 & idf.py build/size ESP-IDF v5.4.4
-│   └── example-event-simulated.csv       # Contoh keluaran CSV v1 simulasi (441 B, CRC 0x10BF5ABE)
+│   ├── build-and-test-log.txt            # Log historis 2026-11-14 (8/8 host test & full build ESP-IDF v5.4.4)
+│   ├── example-event-simulated.csv       # Contoh keluaran CSV v1 simulasi (441 B, CRC 0x10BF5ABE)
+│   └── phase11-reader-lease-host-test-log.txt # Log aktual Phase 11 (9/9 host test & cross-compile pasca-f6cf432)
 ├── docs/
 │   ├── 00-PETA-KONTEKS.md                # Pemetaan instruksi dosen vs brief rancangan tim
 │   ├── 01-STORAGE-TUGAS-GUE.md           # Scope, milestone S0-S4, & status komponen Storage

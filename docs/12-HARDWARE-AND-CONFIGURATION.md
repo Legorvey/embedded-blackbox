@@ -15,6 +15,7 @@ Implemented in `components/blackbox_storage/include/blackbox_storage.h` and `bla
 - **Writer reservation:** Reserves at least 1 open-file slot for `bb_storage_write_event()` (`max_readers = max_open_files - 1`, max `BB_STORAGE_MAX_READER_SLOTS = 15`).
 - **Deinit synchronization:** `bb_storage_deinit()` sets `unmounting = true` under the Storage mutex and rejects unmount with `ESP_ERR_INVALID_STATE` while `active_readers > 0`.
 - **Non-blocking reads:** Chunk reads (`fread`) execute without holding the Storage mutex so slow HTTP transfers do not block event writes.
+- **Verification log:** 9/9 host tests (including `test_reader_lease_and_deinit_safety`) and `esp32s3` cross-compilation (`0 warnings`) recorded in [`../evidence/phase11-reader-lease-host-test-log.txt`](../evidence/phase11-reader-lease-host-test-log.txt).
 
 ---
 

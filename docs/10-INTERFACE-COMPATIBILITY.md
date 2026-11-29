@@ -1,13 +1,13 @@
 # 10 — Kompatibilitas Interface, Migrasi Native ESP-IDF v5.4.4 & Lifecycle Hardening (Phase 9)
 
 > **Status Phase 9: Teknis Migrasi, Hardening & Verifikasi `PASS` di Workbench Persisten; Impor ke Repositori Publik Tetap `PENDING` Otorisasi Kontributor.**  
-> Seluruh migrasi CMake/Kconfig ke native **ESP-IDF `v5.4.4` (`esp32s3`)**, perbaikan lifecycle Wi-Fi SoftAP / HTTP Server / FreeRTOS UI Task, suite uji host *mocked* (`10/10 PASS`), serta verifikasi kompilasi/linking ELF telah diselesaikan di workbench persisten luar repositori: [`../../interface_integration_workbench/`](../../interface_integration_workbench/README.md). Kode sumber kontributor (**Fakih**) **tidak** diimpor ke `components/` repositori Git publik ini karena persetujuan publikasi dan lisensi belum dikonfirmasi secara eksplisit.
+> Seluruh migrasi CMake/Kconfig ke native **ESP-IDF `v5.4.4` (`esp32s3`)**, perbaikan lifecycle Wi-Fi SoftAP / HTTP Server / FreeRTOS UI Task, suite uji host *mocked* (`10/10 PASS`), serta verifikasi kompilasi/linking ELF telah diselesaikan di workbench persisten luar repositori: `interface_integration_workbench/` *(workspace lokal eksternal, tidak termasuk dalam arsip ZIP)*. Kode sumber kontributor (**Fakih**) **tidak** diimpor ke `components/` repositori Git publik ini karena persetujuan publikasi dan lisensi belum dikonfirmasi secara eksplisit.
 
 ---
 
 ## 1. Provenance Sumber Asli & Status Otorisasi
 
-- **Sumber Asli (Tidak Diubah):** [`../../blackbox_interface/`](../../blackbox_interface/platformio.ini), kontribusi **Fakih** (12 file sumber/konfigurasi di luar `.pio/` dan `.vscode/`). Seluruh hash SHA-256 diverifikasi 100% identik sebelum dan sesudah Phase 9.
+- **Sumber Asli (Tidak Diubah):** `blackbox_interface/` *(workspace lokal eksternal, tidak termasuk dalam arsip ZIP)*, kontribusi **Fakih** (12 file sumber/konfigurasi di luar `.pio/` dan `.vscode/`). Seluruh hash SHA-256 diverifikasi 100% identik sebelum dan sesudah Phase 9.
 - **Karakteristik Proyek Asli:** Proyek **PlatformIO** (`env:esp32-s3-devkitc-1`, `framework = espidf`) dengan `sdkconfig.esp32-s3-devkitc-1` ter-generate oleh **ESP-IDF `6.1.0`** (`CONFIG_FREERTOS_HZ=100`, `CONFIG_FATFS_FS_LOCK=0`, `CONFIG_ESP_MAIN_TASK_STACK_SIZE=3584`), tata letak `src/main.c` (`FILE(GLOB_RECURSE ...)`), serta artefak build lokal `.pio/build/esp32-s3-devkitc-1/firmware.bin` (`813.136` byte).
 - **Pemisahan Status:**
   - **Kesiapan Teknis:** Komponen `blackbox_interface` di workbench siap dikompilasi dan di-link di ESP-IDF `v5.4.4` (`esp32s3`).

@@ -43,7 +43,7 @@ Rujukan pendamping: [`../TEAM_MODULES.md`](../TEAM_MODULES.md), [`../TEAM_HANDOF
 
 ### Phase 8 / 8B — Integrasi & Hardening Driver Sensor IMU (*IMU Driver Integration*) `[PARTIAL — Hardening & Build Workbench PASS; Impor Tertunda Izin]`
 
-> Rincian perbaikan cacat sebelum-vs-sesudah, suite regresi host `9/9 PASS`, verifikasi build/ELF ESP-IDF `v5.4.4`, serta lokasi workbench persisten (`../../imu_integration_workbench/`) dicatat di [`09-IMU-DRIVER-INTEGRATION.md`](09-IMU-DRIVER-INTEGRATION.md).
+> Rincian perbaikan cacat sebelum-vs-sesudah, suite regresi host `9/9 PASS`, verifikasi build/ELF ESP-IDF `v5.4.4`, serta catatan workbench persisten (`imu_integration_workbench/`, workspace lokal eksternal — tidak termasuk dalam arsip ZIP) dicatat di [`09-IMU-DRIVER-INTEGRATION.md`](09-IMU-DRIVER-INTEGRATION.md).
 
 - **Tujuan (*Objective*):** Mengimpor komponen `blackbox_imu_spi` (ADXL345) dan `blackbox_imu_i2c` (MPU6050) ke `components/` secara bersih tanpa menimpa `blackbox_storage`, lalu memverifikasi kompilasinya pada ESP-IDF `v5.4.4`.
 - **Input:** Sumber kanonis eksternal `blackbox_imu_sensors/components/blackbox_imu_spi/` dan `blackbox_imu_sensors/components/blackbox_imu_i2c/` (hanya dua folder komponen ini).
@@ -62,7 +62,7 @@ Rujukan pendamping: [`../TEAM_MODULES.md`](../TEAM_MODULES.md), [`../TEAM_HANDOF
 
 ### Phase 9 — Penyelarasan Kompatibilitas Interface (*Interface Compatibility*) `[PARTIAL — Migrasi & Build Workbench PASS; Impor Tertunda Izin]`
 
-> Rincian perubahan CMake/Kconfig ke ESP-IDF `v5.4.4`, hardening lifecycle (`stop`/`deinit`, shared event loop, truncasi HTML), uji host `10/10 PASS`, verifikasi ELF, serta lokasi workbench persisten (`../../interface_integration_workbench/`) dicatat di [`10-INTERFACE-COMPATIBILITY.md`](10-INTERFACE-COMPATIBILITY.md).
+> Rincian perubahan CMake/Kconfig ke ESP-IDF `v5.4.4`, hardening lifecycle (`stop`/`deinit`, shared event loop, truncasi HTML), uji host `10/10 PASS`, verifikasi ELF, serta catatan workbench persisten (`interface_integration_workbench/`, workspace lokal eksternal — tidak termasuk dalam arsip ZIP) dicatat di [`10-INTERFACE-COMPATIBILITY.md`](10-INTERFACE-COMPATIBILITY.md).
 
 - **Tujuan (*Objective*):** Mengimpor komponen `blackbox_interface` milik Fakih ke `components/blackbox_interface/` dan menyelaraskan dependensi CMake/SDK dari PlatformIO + ESP-IDF `6.1.0` ke proyek native ESP-IDF `v5.4.4`.
 - **Input:** Sumber kanonis eksternal `blackbox_interface/components/blackbox_interface/`.
@@ -80,7 +80,7 @@ Rujukan pendamping: [`../TEAM_MODULES.md`](../TEAM_MODULES.md), [`../TEAM_HANDOF
 
 ### Phase 10 — Penyelesaian Fitur Interface (*Interface Feature Completion*) `[PARTIAL — Integrasi Workbench & Build Gabungan PASS; Impor Tertunda Izin]`
 
-> Rincian integrasi Storage–Interface, validasi query & unduhan CSV ber-chunk, koordinasi lifetime berkas, kandidat opsional SSD1306 OLED, analisis memori/IRAM/partisi, serta hasil uji `16/16 PASS` di workbench persisten (`../../interface_integration_workbench/`) dicatat di [`11-STORAGE-INTERFACE-INTEGRATION.md`](11-STORAGE-INTERFACE-INTEGRATION.md).
+> Rincian integrasi Storage–Interface, validasi query & unduhan CSV ber-chunk, koordinasi lifetime berkas, kandidat opsional SSD1306 OLED, analisis memori/IRAM/partisi, serta hasil uji `16/16 PASS` di workbench persisten (`interface_integration_workbench/`, workspace lokal eksternal — tidak termasuk dalam arsip ZIP) dicatat di [`11-STORAGE-INTERFACE-INTEGRATION.md`](11-STORAGE-INTERFACE-INTEGRATION.md).
 
 - **Tujuan (*Objective*):** Mengganti stub/simulasi pada `blackbox_interface` dengan integrasi nyata ke `blackbox_storage` dan driver OLED fisik (bila detail hardware OLED tersedia).
 - **Input:** Komponen `blackbox_interface` hasil Phase 9 + kontrak integrasi pada [`02-KONTRAK-INTEGRASI.md`](02-KONTRAK-INTEGRASI.md) + komponen [`components/blackbox_storage/`](../components/blackbox_storage/README.md).

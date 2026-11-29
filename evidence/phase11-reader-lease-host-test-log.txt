@@ -1,0 +1,80 @@
+=== Embedded Black Box Storage — Phase 11 Reader-Lease Verification Log ===
+Timestamp: 2026-11-29T15:18:15+07:00
+Branch: feat/system-integration (Storage code baseline: f6cf432)
+Target: esp32s3 (ESP32-S3)
+Command: powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run_tests.ps1
+Note:
+- Preserves historical 2026-11-14 full ESP-IDF v5.4.4 firmware build + 8/8 baseline in evidence/build-and-test-log.txt.
+- Physical microSD SPI hardware tests remain UNVERIFIED ON HARDWARE (GPIO pins = GPIO_NUM_NC).
+
+============================================================
+ STEP 1: ESP32-S3 Cross-Compilation Check (ESP-IDF v5.4 SDK)
+============================================================
+xtensa-esp-elf-gcc.exe (crosstool-NG esp-14.2.0_20241119) 14.2.0
+
+Name                               Length
+----                               ------
+blackbox_storage_esp32s3.o         162760
+main_esp32s3.o                      15004
+test_blackbox_storage_host_check.o  88772
+
+[PASS] ESP32-S3 cross-compilation against ESP-IDF v5.4 headers succeeded with 0 warnings.
+
+============================================================
+ STEP 2: Host Unit & Fault-Injection Test Suite
+============================================================
+[HOST] Running strict C11 build via MinGW GCC...
+gcc.exe (tdm64-1) 4.9.2
+============================================================
+ blackbox_storage Host Unit, Fault & Concurrency Test Suite
+ (NOTE: Uses SYNTHETIC/SIMULATED data on host filesystem)
+============================================================
+[RUN ] test_config_validation
+[PASS] test_config_validation
+[RUN ] test_lifecycle_and_mount_failures
+[PASS] test_lifecycle_and_mount_failures
+[RUN ] test_event_input_validation
+[PASS] test_event_input_validation
+[RUN ] test_paths_and_filename_predicate
+[PASS] test_paths_and_filename_predicate
+[RUN ] test_csv_serialization_and_crc32
+[PASS] test_csv_serialization_and_crc32
+[RUN ] test_write_verify_and_corruption_detection
+[PASS] test_write_verify_and_corruption_detection
+[RUN ] test_fault_injection_recovery_and_listing
+[PASS] test_fault_injection_recovery_and_listing
+[RUN ] test_reader_lease_and_deinit_safety
+[PASS] test_reader_lease_and_deinit_safety
+[RUN ] test_concurrent_multithreaded_access
+[PASS] test_concurrent_multithreaded_access
+------------------------------------------------------------
+ Summary: 9/9 passed, 0 failed
+============================================================
+
+[HOST] Running compatibility build via MATLAB lcc64...
+============================================================
+ blackbox_storage Host Unit, Fault & Concurrency Test Suite
+ (NOTE: Uses SYNTHETIC/SIMULATED data on host filesystem)
+============================================================
+[RUN ] test_config_validation
+[PASS] test_config_validation
+[RUN ] test_lifecycle_and_mount_failures
+[PASS] test_lifecycle_and_mount_failures
+[RUN ] test_event_input_validation
+[PASS] test_event_input_validation
+[RUN ] test_paths_and_filename_predicate
+[PASS] test_paths_and_filename_predicate
+[RUN ] test_csv_serialization_and_crc32
+[PASS] test_csv_serialization_and_crc32
+[RUN ] test_write_verify_and_corruption_detection
+[PASS] test_write_verify_and_corruption_detection
+[RUN ] test_fault_injection_recovery_and_listing
+[PASS] test_fault_injection_recovery_and_listing
+[RUN ] test_reader_lease_and_deinit_safety
+[PASS] test_reader_lease_and_deinit_safety
+[RUN ] test_concurrent_multithreaded_access
+[PASS] test_concurrent_multithreaded_access
+------------------------------------------------------------
+ Summary: 9/9 passed, 0 failed
+============================================================
+EXIT_CODE=0

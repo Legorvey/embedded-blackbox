@@ -1,14 +1,14 @@
 # 09 — Hardening & Verifikasi Terisolasi Driver Dual-IMU (`blackbox_imu_spi` & `blackbox_imu_i2c`)
 
 > **Status Phase 8B: Teknis Hardening & Verifikasi `PASS` di Workbench Persisten; Impor ke Repositori Publik Tetap `PENDING` Otorisasi Kontributor.**  
-> Seluruh perbaikan cacat driver, suite uji regresi host *mocked* (`9/9 PASS`), dan kompilasi/linking penuh **ESP-IDF `v5.4.4` (`esp32s3`)** telah diselesaikan di workbench persisten luar repositori: [`../../imu_integration_workbench/`](../../imu_integration_workbench/README.md). Kode sumber driver kontributor **tidak** diimpor atau di-*commit* ke repositori Git publik ini karena izin publikasi publik dan pembagian atribusi penulis (**Abraham** vs **Dzikra**) masih belum dikonfirmasi secara tertulis.
+> Seluruh perbaikan cacat driver, suite uji regresi host *mocked* (`9/9 PASS`), dan kompilasi/linking penuh **ESP-IDF `v5.4.4` (`esp32s3`)** telah diselesaikan di workbench persisten luar repositori: `imu_integration_workbench/` *(workspace lokal eksternal, tidak termasuk dalam arsip ZIP)*. Kode sumber driver kontributor **tidak** diimpor atau di-*commit* ke repositori Git publik ini karena izin publikasi publik dan pembagian atribusi penulis (**Abraham** vs **Dzikra**) masih belum dikonfirmasi secara tertulis.
 
 ---
 
 ## 1. Provenance Sumber & Gerbang Otorisasi Kontributor
 
-- **Sumber Asli (Tidak Diubah):** [`../../blackbox_imu_sensors/`](../../blackbox_imu_sensors/MODULE_INFO.md), diterima melalui chat grup tim dari **Abraham** (13 file, seluruh SHA-256 diverifikasi tetap utuh tanpa modifikasi).
-- **Salinan Hardening Persisten:** [`../../imu_integration_workbench/components/`](../../imu_integration_workbench/README.md), berisi `blackbox_imu_spi` (ADXL345 SPI) dan `blackbox_imu_i2c` (MPU6050 I2C).
+- **Sumber Asli (Tidak Diubah):** `blackbox_imu_sensors/` *(workspace lokal eksternal, tidak termasuk dalam arsip ZIP)*, diterima melalui chat grup tim dari **Abraham** (13 file, seluruh SHA-256 diverifikasi tetap utuh tanpa modifikasi).
+- **Salinan Hardening Persisten:** `imu_integration_workbench/components/` *(workspace lokal eksternal, tidak termasuk dalam arsip ZIP)*, berisi `blackbox_imu_spi` (ADXL345 SPI) dan `blackbox_imu_i2c` (MPU6050 I2C).
 - **Pengecualian Keras:** `blackbox_imu_sensors/components/blackbox_storage/` (salinan usang commit `6f490bd`) dan `blackbox_imu_sensors/main/` (`TEST_IMU`) **tidak** disalin ke workbench maupun ke repositori.
 - **Alasan Impor ke Repositori Masih Tertunda:**
   1. Belum ada persetujuan eksplisit dari pemilik modul untuk memublikasikan kode ke repositori GitHub publik (`https://github.com/Legorvey/embedded-blackbox.git`).

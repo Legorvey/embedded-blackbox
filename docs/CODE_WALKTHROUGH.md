@@ -154,6 +154,7 @@ sequenceDiagram
   7. `test_fault_injection_recovery_and_listing` (baris 729)
   8. `test_concurrent_multithreaded_access` (baris 931, 4 thread Win32)
   9. `test_reader_lease_and_deinit_safety` (baris 989, ditambahkan pada Phase 11 commit `f6cf432`)
+- **Log Verifikasi:** Hasil aktual **9/9 PASS** di kedua compiler + cross-compile `esp32s3` (`0 warnings`) tersimpan di [`../evidence/phase11-reader-lease-host-test-log.txt`](../evidence/phase11-reader-lease-host-test-log.txt), sedangkan log historis `2026-11-14` (`8/8 PASS` + full `idf.py build`) tetap dipertahankan di [`../evidence/build-and-test-log.txt`](../evidence/build-and-test-log.txt).
 
 ---
 

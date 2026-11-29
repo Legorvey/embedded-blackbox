@@ -37,13 +37,13 @@ Branch `feat/system-integration` dibuat langsung dari tip branch `feat/blackbox-
 
 - **Komponen aktif:** [`components/blackbox_storage/`](components/blackbox_storage/README.md) ([`blackbox_storage.h`](components/blackbox_storage/include/blackbox_storage.h), [`blackbox_storage.c`](components/blackbox_storage/blackbox_storage.c), [`CMakeLists.txt`](components/blackbox_storage/CMakeLists.txt))
 - **Konfigurasi target:** [`sdkconfig.defaults`](sdkconfig.defaults) (`CONFIG_IDF_TARGET="esp32s3"`, `CONFIG_FATFS_FS_LOCK=16`, `CONFIG_FATFS_LFN_HEAP=y`, `CONFIG_FREERTOS_HZ=1000`, `CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144`)
-- **Kontrak & bukti:** [`docs/02-KONTRAK-INTEGRASI.md`](docs/02-KONTRAK-INTEGRASI.md), [`evidence/build-and-test-log.txt`](evidence/build-and-test-log.txt), [`tests/run_tests.ps1`](tests/run_tests.ps1)
+- **Kontrak & bukti:** [`docs/02-KONTRAK-INTEGRASI.md`](docs/02-KONTRAK-INTEGRASI.md), [`evidence/phase11-reader-lease-host-test-log.txt`](evidence/phase11-reader-lease-host-test-log.txt) (9/9 host test Phase 11), [`evidence/build-and-test-log.txt`](evidence/build-and-test-log.txt) (full build & 8/8 historis), [`tests/run_tests.ps1`](tests/run_tests.ps1)
 
 ### Matriks Ketersediaan & Verifikasi Seluruh Modul
 
 | Modul | Ada di Repo Git Ini? | File Diterima (Workspace Eksternal) | File Diinspeksi | Build ESP-IDF `v5.4.4` | Hardware Fisik (`esp32s3`) | Integrasi Sistem |
 |---|---|---|---|---|---|---|
-| **`blackbox_storage`** | **YA** | **YA** | **YA** | **PASS** *(0 warnings)* + **8/8 host test** | **`UNVERIFIED ON HARDWARE`** | **`PENDING`** |
+| **`blackbox_storage`** | **YA** | **YA** | **YA** | **PASS** *(0 warnings di baseline `2026-11-14`)* + **9/9 host test** *(Phase 11 `2026-11-29`)* | **`UNVERIFIED ON HARDWARE`** | **`PENDING`** |
 | **`blackbox_imu_spi`** *(ADXL345)* | **BELUM** *(tertunda gerbang izin Phase 8B)* | **YA** | **YA** *(hardened di `imu_integration_workbench`)* | **PASS TERISOLASI** *(compile+link IDF `v5.4.4`, ELF OK, & 9/9 mocked host test di luar repo publik)* | **BELUM** | **BELUM** |
 | **`blackbox_imu_i2c`** *(MPU6050)* | **BELUM** *(tertunda gerbang izin Phase 8B)* | **YA** | **YA** *(hardened di `imu_integration_workbench`)* | **PASS TERISOLASI** *(compile+link IDF `v5.4.4`, ELF OK, & 9/9 mocked host test; bug skala & wake-up delay diperbaiki di workbench)* | **BELUM** | **BELUM** |
 | **`blackbox_interface`** *(SoftAP/HTTP/OLED)* | **BELUM** *(tertunda gerbang izin Phase 9–10)* | **YA** | **YA** *(integrasi Storage & OLED opsional di `interface_integration_workbench`)* | **PASS TERISOLASI** *(build gabungan 4+1 komponen IDF `v5.4.4`, `920,128` B, & `16/16` host test di luar repo publik)* | **BELUM** | **PASS TERISOLASI** *(Storage–HTTP di host; Core belum ada)* |

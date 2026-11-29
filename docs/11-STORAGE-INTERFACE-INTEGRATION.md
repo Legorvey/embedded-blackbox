@@ -1,7 +1,7 @@
 # 11 — Integrasi Nyata Storage–Interface, Unduhan Event HTTP & Dukungan OLED SSD1306 (Phase 10)
 
 > **Status Phase 10: Implementasi Teknis & Verifikasi Workbench `PASS`; Impor ke Repositori Publik Tetap `PENDING` Otorisasi Kontributor; Pengujian Fisik `UNVERIFIED ON HARDWARE`.**  
-> Seluruh integrasi `blackbox_interface` dengan `blackbox_storage` kanonis, endpoint unduhan CSV ber-chunk, dashboard HTML responsif, kandidat opsional OLED SSD1306 (`driver/i2c_master.h`), prototipe *reader lease* eksperimental, serta build gabungan **ESP-IDF `v5.4.4` (`esp32s3`)** telah diselesaikan di workbench persisten luar repositori: [`../../interface_integration_workbench/`](../../interface_integration_workbench/README.md). Kode sumber kontributor **Fakih** dan **Abraham/Dzikra** tetap tidak diimpor ke repositori Git publik sebelum izin tertulis & lisensi dikonfirmasi.
+> Seluruh integrasi `blackbox_interface` dengan `blackbox_storage` kanonis, endpoint unduhan CSV ber-chunk, dashboard HTML responsif, kandidat opsional OLED SSD1306 (`driver/i2c_master.h`), prototipe *reader lease* eksperimental, serta build gabungan **ESP-IDF `v5.4.4` (`esp32s3`)** telah diselesaikan di workbench persisten luar repositori: `interface_integration_workbench/` *(workspace lokal eksternal, tidak termasuk dalam arsip ZIP)*. Kode sumber kontributor **Fakih** dan **Abraham/Dzikra** tetap tidak diimpor ke repositori Git publik sebelum izin tertulis & lisensi dikonfirmasi.
 
 ---
 
@@ -84,7 +84,7 @@ Audit API `blackbox_storage.h` menemukan dua celah kecil bila koordinasi murni d
 1. `blackbox_storage` tidak mengekspor *getter* runtime `mount_point` dan `max_open_files` (sehingga `bb_interface_config_t` harus menyamakannya secara eksplisit).
 2. `bb_storage_deinit()` tidak memiliki penghitung pembaca aktif internal; pemanggil eksternal (`Core`) wajib menghentikan pembaca HTTP sebelum memanggil `bb_storage_deinit()`.
 
-Untuk menutup celah ini tanpa memodifikasi `components/blackbox_storage/` kanonis pada Phase 10, dibuat prototipe terpisah di [`interface_integration_workbench/experimental_storage_lease/`](../../interface_integration_workbench/experimental_storage_lease/bb_storage_reader_lease_exp.h) berisi 5 fungsi *reader lease* (`bb_storage_exp_get_runtime_info`, `open_completed_event`, `read_event_chunk`, `close_event_reader`, dan `deinit` yang menolak unmount dengan `ESP_ERR_INVALID_STATE` selama `active_readers > 0`). Di sisi Interface sendiri, `bb_interface_quiesce_storage(timeout_ms)` + pelestarian handle pada `bb_interface_stop()`/`deinit()` sudah melindungi umur berkas saat shutdown.
+Untuk menutup celah ini tanpa memodifikasi `components/blackbox_storage/` kanonis pada Phase 10, dibuat prototipe terpisah di `interface_integration_workbench/experimental_storage_lease/` *(workspace lokal eksternal, tidak termasuk dalam arsip ZIP)* berisi 5 fungsi *reader lease* (`bb_storage_exp_get_runtime_info`, `open_completed_event`, `read_event_chunk`, `close_event_reader`, dan `deinit` yang menolak unmount dengan `ESP_ERR_INVALID_STATE` selama `active_readers > 0`). *(Catatan: Pada Phase 11, kelima API reader-lease tersebut telah dipromosikan ke [`components/blackbox_storage/`](../components/blackbox_storage/include/blackbox_storage.h) kanonis dalam repositori ini.)* Di sisi Interface sendiri, `bb_interface_quiesce_storage(timeout_ms)` + pelestarian handle pada `bb_interface_stop()`/`deinit()` sudah melindungi umur berkas saat shutdown.
 
 ---
 
