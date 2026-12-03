@@ -1,6 +1,6 @@
-# AI_CONTEXT.md — Konteks Teknis Proyek Menyeluruh (Model-Agnostic)
+# AI_CONTEXT.md â€” Konteks Teknis Proyek Menyeluruh (Model-Agnostic)
 
-> **Cakupan Dokumen:** Seluruh proyek **ESP32-S3 Motion Event Black Box** (repositori Git tunggal di akar `Black Box/`, branch aktif `feat/system-integration`).  
+> **Cakupan Dokumen:** Seluruh proyek **ESP32-S3 Motion Event Black Box** (repositori Git tunggal di akar `Black Box/`, branch aktif `feat/monorepo`).  
 > **Tujuan:** Memberikan konteks akurat dan netral-model kepada asisten AI mana pun tanpa memerlukan riwayat percakapan sebelumnya.
 
 ---
@@ -41,4 +41,4 @@ Jika terjadi perbedaan antar-dokumen, ikuti urutan otoritas berikut (tertinggi k
 | `blackbox_interface` | **Fakih** | `components/blackbox_interface/` | `CANONICAL` | `16/16` Interface/OLED/Lease PASS |
 | `main/` | **Trialdy** | `main/main.c`, `main/board_config.h` | `CANONICAL` | ESP-IDF v5.4.4 build PASS |
 
-> **Keselamatan Hardware:** Default `main/board_config.h` menggunakan `GPIO_NUM_NC` dan `BB_ENABLE_OLED=0`. `BB_BUILD_TEST_ENABLE_ALL` hanya untuk uji compile/link (`BUILD-TEST ONLY — DO NOT FLASH`). Hardware fisik belum diverifikasi.
+> **Keselamatan Hardware:** Default `main/board_config.h` menggunakan `GPIO_NUM_NC` dan `BB_ENABLE_OLED=0`. `BB_BUILD_TEST_ENABLE_ALL` hanya untuk uji compile/link (`BUILD-TEST ONLY â€” DO NOT FLASH`). Hardware fisik belum diverifikasi.

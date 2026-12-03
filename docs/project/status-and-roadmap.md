@@ -1,4 +1,4 @@
-﻿# Status Proyek, Sejarah Fase & Roadmap
+# Status Proyek, Sejarah Fase & Roadmap
 
 ## 1. Riwayat Pengembangan (Phase S0–12A)
 
@@ -6,7 +6,7 @@
 |---|---|---|
 | **S0–S4** | Implementasi & *hardening* `blackbox_storage` (`.TMP`→`.CSV`, CRC-32, parser ketat, mutex statis, rollback `spi_bus_free`). | Repo Git |
 | **T0–T10** | Suite uji host `8/8 PASS` (MinGW GCC 4.9.2 & MATLAB `lcc64`) + full build `embedded_blackbox.bin` (`205,056` B). | Repo Git |
-| **Phase 7–10** | Organisasi repo `feat/system-integration`, *hardening* workbench IMU (`9/9` host test) & Interface+OLED (`16/16` host test, build `920,076` B). | Repo Git + Workbenches lokal |
+| **Phase 7–10** | Organisasi repo `feat/monorepo`, *hardening* workbench IMU (`9/9` host test) & Interface+OLED (`16/16` host test, build `920,076` B). | Repo Git + Workbenches lokal |
 | **Phase 11** | Penambahan 5 API *reader lease* & runtime info di `blackbox_storage`, test ke-9 (`9/9 PASS`), analisis partisi/DIRAM. | Repo Git |
 | **Phase 11B–11G** | Evaluasi awal pivot Power Glitch, pembangunan *Knowledge Base* 13 domain, & verifikasi clean build ESP-IDF v5.4.4 (`205,056` B). | Repo Git |
 | **Phase 12A (Saat Ini)** | **Transisi resmi ke arsitektur DC Power Glitch Blackbox**, audit lengkap `FR-01`..`FR-08` & `NFR-01`..`NFR-07`, modul belajar kelistrikan DC/ADC/AFE, & redesain README. | Repo Git |

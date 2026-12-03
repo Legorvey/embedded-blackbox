@@ -1,10 +1,10 @@
-﻿# Git & GitHub dalam Proyek Tim
+# Git & GitHub dalam Proyek Tim
 
 ## 1. Konsep Dasar & Mekanisme Teknis
 **Git** adalah sistem kontrol versi terdistribusi yang mencatat riwayat perubahan kode dalam *commit* dan mengisolasi pekerjaan di *branch*. **GitHub** menjadi tempat sinkronisasi jarak jauh (*remote*), tinjauan *Pull Request*, dan distribusi kode (termasuk fitur **Code â†’ Download ZIP**).
 
 ## 2. Relevansi Langsung dengan Black Box
-- **Batas Git Workspace:** Hanya `` yang merupakan repositori Git (branch aktif `feat/system-integration`). Folder induk `Black Box/` dan workbench lain **bukan** repositori Git.
+- **Batas Git Workspace:** Hanya `` yang merupakan repositori Git (branch aktif `feat/monorepo`). Folder induk `Black Box/` dan workbench lain **bukan** repositori Git.
 - **Konvensi Commit:** Menggunakan *Conventional Commits* (`docs(...)`, `feat(...)`, `fix(...)`, `test(...)`).
 - **Kebersihan Repo Publik:** Dilarang men-commit `build/`, `sdkconfig` lokal, `.pio/`, file biner sementara, atau kode kontributor lain sebelum ada izin tertulis & lisensi.
 

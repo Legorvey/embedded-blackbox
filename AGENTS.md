@@ -1,4 +1,4 @@
-# AGENTS.md — Aturan Operasional & Epistemik Repositori Black Box
+# AGENTS.md â€” Aturan Operasional & Epistemik Repositori Black Box
 
 Dokumen ini adalah panduan permanen bagi seluruh *coding agent* dan asisten AI yang beroperasi di repositori proyek `Black Box/`.
 
@@ -24,7 +24,7 @@ Sebelum bertindak, baca gerbang dokumen sesuai jenis tugas:
 
 ## 2. Batas Repositori Git & Kepemilikan Komponen
 
-1. **Satu-satunya Git Repo:** Akar `Black Box/` adalah satu-satunya repositori Git dengan tiga branch pengembangan (`main`, `feat/blackbox-storage-hardening`, `feat/system-integration`). **Dilarang** membuat repositori bersarang baru, menulis ulang riwayat Git, atau menambah branch tanpa instruksi eksplisit.
+1. **Satu-satunya Git Repo:** Akar `Black Box/` adalah satu-satunya repositori Git dengan tiga branch pengembangan (`main`, `feat/blackbox-storage`, `feat/monorepo`). **Dilarang** membuat repositori bersarang baru, menulis ulang riwayat Git, atau menambah branch tanpa instruksi eksplisit.
 2. **Dilarang Operasi Remote Git:** Jangan menjalankan `git push`, `pull`, `fetch`, `reset`, `rebase`, `amend`, atau `force-push` kecuali diminta eksplisit oleh pemilik repo.
 3. **Pelestarian Sumber Asli (Lokal Only):** Direktori `blackbox_imu/`, `blackbox_imu_sensors/`, dan `blackbox_interface/` adalah kiriman asli anggota tim yang harus dipertahankan utuh (*read-only*, *git-ignored*). Gunakan `imu_integration_workbench/` (arsip historis Motion) dan `interface_integration_workbench/` untuk pekerjaan *hardening* lokal.
 4. **Larangan Impor Tanpa Izin:** Jangan menyalin, `git add`, atau men-commit kode kontributor eksternal (Abraham/Dzikra/Fakih/Trialdy) ke dalam `components/` atau indeks Git sebelum ada persetujuan publikasi tertulis dan kesepakatan lisensi.
@@ -49,7 +49,7 @@ Setiap AI wajib memisahkan enam kategori informasi ini secara eksplisit:
 
 ## 4. Batas Dokumentasi Lokal vs Publikasi GitHub
 
-- **Repositori Publik (`Black Box/` yang ter-track Git):** Harus tetap **100% mandiri (*self-contained*)** agar fitur native GitHub `Code → Download ZIP` berfungsi tanpa link rusak (`../` keluar repo dilarang).
+- **Repositori Publik (`Black Box/` yang ter-track Git):** Harus tetap **100% mandiri (*self-contained*)** agar fitur native GitHub `Code â†’ Download ZIP` berfungsi tanpa link rusak (`../` keluar repo dilarang).
 - **Larangan Publikasi Privat:** Jangan pernah men-commit, menimpa, atau menautkan dokumen proposal/SRS mentah lokal (`ConOps and SRS - DC Power Glitch Blackbox.md`, `PIVOT_IMPACT_ANALYSIS.md`), kredensial, arsip `.zip`, folder *workbench*/kiriman kontributor yang *git-ignored*, atau path absolut mesin lokal ke dalam file yang ter-track Git. Gunakan hanya dokumen turunan aman publikasi di `docs/`.
 - **Satu Sumber Otoritatif:** Pertahankan satu penjelasan publik otoritatif per topik di [`docs/`](./docs/INDEX.md).
 
