@@ -1,5 +1,7 @@
 # Pengukuran IMU (*Accelerometer* & *Gyroscope*)
 
+> **Catatan Historis (*Superseded Architecture*):** Materi ini berasal dari arsitektur sebelumnya (*Motion Event Black Box* dengan MPU6050 & ADXL345). Untuk arsitektur aktif **DC Power Glitch Blackbox**, lihat [`dc-power-and-glitches.md`](./dc-power-and-glitches.md) dan [`mcp3008-spi-adc.md`](./mcp3008-spi-adc.md).
+
 ## 1. Konsep Dasar & Mekanisme Teknis
 - **Accelerometer** mengukur percepatan linear termasuk gravitasi (`1 g ≈ 9.81 m/s²`) pada sumbu X, Y, Z. Saat diam mendatar, sumbu Z membaca sekitar `±1000 mg`.
 - **Gyroscope** mengukur kecepatan sudut rotasi (dalam `deg/s` atau `mdps` = milli-degree per second).

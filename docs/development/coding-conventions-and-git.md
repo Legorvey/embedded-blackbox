@@ -1,4 +1,4 @@
-﻿# Konvensi Kode, Kontribusi & Alur Git
+# Konvensi Kode, Kontribusi & Alur Git
 
 ## 1. Konvensi Kode C
 
@@ -10,7 +10,7 @@
 
 ## 2. Aturan Git & Batas Publikasi
 
-- **Satu-satunya repositori Git:** `` (branch aktif `feat/system-integration`).
-- Jangan menjalankan `git init` di folder induk `Black Box/`, dan jangan menyentuh `main` atau `feat/blackbox-storage-hardening`.
+- **Satu-satunya repositori Git:** `` (branch aktif `feat/monorepo`).
+- Jangan menjalankan `git init` di folder induk `Black Box/`, dan jangan menyentuh `main` atau `feat/blackbox-storage`.
 - Gunakan **Conventional Commits** (`docs(...)`, `feat(...)`, `fix(...)`, `test(...)`).
 - Jangan men-commit `build/`, `sdkconfig` lokal, `.pio/`, kredensial, proposal internal, atau kode kontributor lain tanpa izin tertulis.

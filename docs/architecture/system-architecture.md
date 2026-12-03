@@ -1,58 +1,63 @@
-# Arsitektur Sistem — Motion Event Black Box
+# Arsitektur Sistem — DC Power Glitch Blackbox
 
-## 1. Gambaran 5 Modul & Status Aktual
+> **Baseline Aktif (Phase 12A):** **DC Power Glitch Blackbox** (menggantikan arsitektur *Motion Event Black Box* yang kini berstatus historis).  
+> **Catatan Status:** Hanya `components/blackbox_storage/` yang sudah terimplementasi di repositori kanonis; driver sensor daya, `blackbox_core`, dan adaptasi UI masih berstatus `PLANNED` / `REQUIRES_ADAPTATION`.
+
+---
+
+## 1. Gambaran Arsitektur 5 Tanggung Jawab Sistem
 
 ```mermaid
 flowchart LR
-    subgraph WB_IMU["Workbench Eksternal (Hardened)"]
-        MPU["blackbox_imu_i2c\nMPU6050 (I2C_NUM_0, 0x68)"]
-        ADXL["blackbox_imu_spi\nADXL345 (SPI3_HOST, Mode 3)"]
-    end
+    RAIL["12V DC DUT Rail\n(10:49 Divider + RC + Clamp)\nUNVERIFIED"] -->|"Analog 0..3.3V"| ADC["blackbox_adc_spi (PLANNED)\nMCP3008 (SPI3_HOST, 1 MHz)\n500 Hz Fast Rail Voltage"]
+    RAIL -->|"0.1 Ohm High-Side Shunt"| INA["blackbox_power_i2c (PLANNED)\nINA219 (I2C_NUM_0, 0x40)\n10 Hz Voltage/Current/Power"]
 
-    CORE["blackbox_core — PLANNED\n(Kode Belum Diterima dari Trialdy)\n100 Hz Acquisition, Rolling Buffer,\nTrigger Detector, Writer Queue, app_main()"]
+    ADC -->|"rail_mv (500 Hz)"| CORE["blackbox_core (PLANNED)\nCore 1: 500 Hz Sampler + Ring/Snapshot Buffer\nCore 0: 10 Hz Context + Writer Task"]
+    INA -->|"bus_mv, current_ma, power_mw (10 Hz)"| CORE
 
-    subgraph REPO["Repositori Git Kanonis (Implemented)"]
-        STOR["blackbox_storage\nSDSPI + FATFS VFS\n.TMP -> fsync -> .CSV + CRC-32\nMutex Statis & Reader Lease"]
-    end
+    CORE -.->|"Frozen 1500-sample Event\n(Queue Handoff)"| STOR["blackbox_storage (IMPLEMENTED v1 / Adapt v2)\nSDSPI + FATFS VFS\n.TMP -> fsync -> .CSV + CRC-32\nMutex Statis & Reader Lease"]
+    STOR -->|"SPI2_HOST"| SD[("microSD Card (FAT32)\nUNVERIFIED ON HARDWARE")]
 
-    SD[("microSD Card (FAT32)\nUNVERIFIED ON HARDWARE")]
-
-    subgraph WB_UI["Workbench Eksternal (Hardened)"]
-        IFACE["blackbox_interface\nWi-Fi SoftAP + HTTP Chunked\nLED Indicator"]
-        OLED["bb_oled_ssd1306\n(Opsional, Nonaktif Default)"]
-    end
-
-    MPU -->|"bb_mpu6050_sample_t (mg, mdps)"| CORE
-    ADXL -->|"bb_adxl345_sample_t (mg)"| CORE
-    CORE -.->|"bb_event_record_t (Queue)"| STOR
-    STOR -->|"SPI2_HOST"| SD
+    CORE -.->|"System & Power Status"| IFACE["blackbox_interface (Workbench / Adapt)\nCore 0: Wi-Fi SoftAP + HTTP Portal\nStatus LED"]
     SD -->|"Reader Lease (chunk 1024 B)"| IFACE
-    CORE -.->|"bb_interface_status_t"| IFACE
-    IFACE -.->|"I2C_NUM_0 (existing_bus)"| OLED
+    IFACE -.->|"I2C_NUM_0 (0x3C, Mutex)"| OLED["SSD1306 OLED (Candidate / Adapt)\n<= 5 Hz Status UI"]
 ```
 
-## 2. State Machine Sistem (`bb_sys_state_t`)
+---
 
-Didefinisikan di `blackbox_interface.h`:
-- `BB_STATE_INIT` — Inisialisasi periferal (IMU, Storage, Interface).
-- `BB_STATE_IDLE` — Sampling 100 Hz ke *rolling buffer* RAM (ketika `blackbox_core` sudah ada), menunggu pemicu.
-- `BB_STATE_RECORDING` — Pemicu terdeteksi; pengisian jendela *post-event* dan penulisan ke microSD.
-- `BB_STATE_FAULT` — Terjadi kegagalan kritis (mis. microSD gagal mount atau penuh).
+## 2. State Machine Sistem (Target Desain ConOps)
 
-## 3. Alur Data End-to-End (Rencana Integrasi)
+```mermaid
+stateDiagram-v2
+    [*] --> INIT_SELF_TEST : Boot ESP32-S3 (3.3V Independent Supply)
+    INIT_SELF_TEST --> ARMED : SD Mount + Self-Test + MCP3008 + INA219 OK
+    INIT_SELF_TEST --> DEGRADED_SD_ERROR : SD Mount / Self-Test Gagal (SoftAP & OLED Tetap Aktif)
+    ARMED --> TRIGGERED : V_rail < V_low (10.5V) OR V_rail > V_high (13.8V) OR I > I_max (1.5A)
+    TRIGGERED --> COMMIT : 1000 Sampel Post-Event Lengkap (Total 1500)
+    COMMIT --> ARMED : Snapshot Diantrekan ke Writer + Cooldown Selesai
+    DEGRADED_SD_ERROR --> ARMED : Recovery / Re-Init Berhasil (Jika Didukung)
+```
 
-1. **Akuisisi (100 Hz):** `blackbox_core` memanggil `bb_adxl345_read_sample()` dan `bb_mpu6050_read_sample()` setiap 10 ms (`vTaskDelayUntil`, memerlukan `CONFIG_FREERTOS_HZ=1000`).
-2. **Normalisasi & Buffering:** Sampel dikonversi menjadi `bb_storage_sample_t` (`timestamp_us`, `sensor_id`, `offset_ms`, `accel_*_mg`, `gyro_*_mdps`) dan dimasukkan ke *rolling buffer* RAM.
-3. **Trigger & Snapshot:** Saat guncangan terdeteksi, sampel *pre-event* + *post-event* (maks `BB_STORAGE_MAX_SAMPLES = 2048U`) dikemas menjadi `bb_event_record_t` dan dikirim lewat FreeRTOS Queue ke Writer Task.
-4. **Persistensi:** Writer Task memanggil `bb_storage_write_event()` (sinkron/blocking) yang menulis `E<7-hex>.TMP`, menghitung CRC-32, `fflush` + `fsync`, lalu `rename` ke `.CSV`.
-5. **Akses Pengguna:** `blackbox_interface` menampilkan status lewat LED/OLED dan melayani daftar & unduhan file `.CSV` melalui `bb_storage_list_completed_events()` dan *reader lease* API.
+1. **`INIT / SELF-TEST`:** Inisialisasi bus SPI/I2C, mount microSD (`format_if_mount_failed = false`), jalankan `bb_storage_self_test()`, uji kesehatan MCP3008 & INA219, inisialisasi OLED, dan aktifkan Wi-Fi SoftAP. Kegagalan microSD mengarahkan sistem ke **`DEGRADED (SD_ERROR)`** tanpa mematikan telemetri lokal OLED/HTTP.
+2. **`ARMED`:** Core 1 membaca MCP3008 pada **500 Hz** (`2 ms`) ke *ring buffer* 500 sampel (**1.0 s** *pre-event*), menyisipkan telemetri INA219 terbaru (**10 Hz**). microSD tetap idle.
+3. **`TRIGGERED`:** Saat ambang batas terlampaui ($V_{\text{low}} = 10.5\text{ V}$, $V_{\text{high}} = 13.8\text{ V}$, atau $I_{\max} = 1.5\text{ A}$), timestamp pemicu dikunci dan Core 1 melanjutkan akuisisi **1000 sampel (2.0 s)** *post-event*.
+4. **`COMMIT`:** Snapshot beku **1500 sampel** diserahkan ke Writer Task di Core 0 melalui FreeRTOS Queue untuk ditulis ke microSD via `blackbox_storage` (`.TMP` → `fflush` + `fsync` + `fclose` → `rename` `.CSV` + CRC-32).
 
-## 4. Failure Modes Utama & Mitigasi
+---
+
+## 3. Failure Modes & Mitigasi Utama
 
 | Mode Kegagalan | Dampak | Mitigasi Terimplementasi / Direncanakan |
 |---|---|---|
-| Daya hilang saat menulis CSV | File parsial terbaca oleh HTTP | Penulisan ke `.TMP` lalu `rename()` ke `.CSV` setelah `fsync()` *(catatan: FAT32 tidak 100% power-loss atomic pada tabel cluster)*. |
-| HTTP download memblokir penulisan event | Event baru tertunda/hilang | `bb_storage_open_completed_event()` & `read_event_chunk()` membaca di luar Storage mutex. |
-| `bb_storage_deinit()` saat HTTP aktif | *Use-after-free* pada `FILE *` | `deinit()` menolak dengan `ESP_ERR_INVALID_STATE` bila `active_readers > 0`. |
-| SD card gagal mount pada `init()` | Sumber daya SPI bocor | `bb_storage_init()` memanggil `spi_bus_free()` jika `manage_spi_bus == true`. |
-| UI membaca status saat SD menulis | UI macet menunggu mutex | `bb_storage_get_status()` memakai `__atomic_load_n` (*lock-free*). |
+| Rel 12V DUT kolaps ke `0 V` | Perekam ikut mati jika tidak terisolasi | Suplai Blackbox independen (5V USB → 3.3V) dengan **GND bersama** menjaga ESP32-S3 tetap menyala untuk menyelesaikan tulis SD. |
+| microSD dicabut / gagal mount | Potensi crash atau auto-format | `format_if_mount_failed = false`; status menjadi `MOUNT_FAILED`/`WRITE_ERROR`; SoftAP & OLED tetap hidup (`DEGRADED`). |
+| Kartu microSD penuh (`ENOSPC`) | File rusak/parsial | `.TMP` dibersihkan otomatis; status menjadi `FULL`; file `.CSV` sebelumnya tetap utuh dan dapat diunduh. |
+| Putus daya saat tulis SD | File `.CSV` setengah jadi terbaca HTTP | Penulisan dua tahap `.TMP` → `fsync` → `.CSV` + filter `bb_storage_is_completed_event_filename()` *(catatan: FAT32 tidak 100% power-loss atomic saat `rename`)*. |
+| Hang / putus bus I2C (INA219/OLED) | Memblokir sampling 500 Hz | Isolasi Core 0 + mutex I2C dengan timeout $\le 20\text{ ms}$; sampling 500 Hz MCP3008 di Core 1 tetap berjalan. |
+| Unduhan HTTP bersamaan tulis SD | Deadlock mutex atau race VFS | *Reader-lease* APIs (`open_completed_event`, `read_event_chunk`, `close_event_reader`) membaca di luar Storage mutex. |
+
+---
+
+## 4. Catatan Arsitektur Historis (Motion Event Black Box — *Superseded*)
+
+Sebelum Phase 12A, arsitektur proyek menggunakan **ADXL345 (`blackbox_imu_spi`)** dan **MPU6050 (`blackbox_imu_i2c`)** pada 100 Hz (2000 sampel dalam 10 s, unit `mg`/`mdps`). Kode *hardened* untuk kedua sensor tersebut tetap tersimpan aman di direktori lokal (*git-ignored*) `imu_integration_workbench/` sebagai referensi pola driver ESP-IDF v5.4.4.

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 380" width="100%" role="img" aria-labelledby="wave-title wave-desc">
+  <title id="wave-title">Conceptual 500 Hz Pre/Post-Trigger Capture Window</title>
+  <desc id="wave-desc">Illustrative conceptual diagram (not measured hardware data) showing 500 pre-event samples, trigger at 10.5V, 1000 post-event samples, 10 Hz INA219 zero-order hold steps, and atomic SD commit.</desc>
+
+  <!-- Background Card -->
+  <rect x="2" y="2" width="996" height="376" rx="12" fill="#0F172A" stroke="#334155" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="28" y="34" fill="#F8FAFC" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="17" font-weight="700">
+    Conceptual Pre/Post-Trigger Capture Window (1500 Samples @ 500 Hz)
+  </text>
+  <rect x="652" y="16" width="320" height="24" rx="4" fill="#451A03" stroke="#F59E0B" stroke-width="1"/>
+  <text x="812" y="32" text-anchor="middle" fill="#FCD34D" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="bold">
+    ILLUSTRATIVE CONCEPT - NOT MEASURED DATA
+  </text>
+
+  <!-- Window Zones -->
+  <rect x="60" y="64" width="280" height="226" fill="#083344" opacity="0.45"/>
+  <rect x="340" y="64" width="560" height="226" fill="#451A03" opacity="0.28"/>
+
+  <!-- Zone Headers -->
+  <text x="200" y="84" text-anchor="middle" fill="#22D3EE" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="bold">
+    PRE-EVENT RING BUFFER (1.0 s / 500 samples)
+  </text>
+  <text x="620" y="84" text-anchor="middle" fill="#FBBF24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="bold">
+    POST-EVENT CAPTURE (2.0 s / 1000 samples) -> COMMIT
+  </text>
+
+  <!-- Axes & Grid -->
+  <line x1="60" y1="64" x2="60" y2="290" stroke="#475569" stroke-width="1.5"/>
+  <line x1="60" y1="290" x2="940" y2="290" stroke="#475569" stroke-width="1.5"/>
+  <line x1="60" y1="130" x2="940" y2="130" stroke="#334155" stroke-width="1" stroke-dasharray="3,4"/>
+  <line x1="60" y1="185" x2="940" y2="185" stroke="#F59E0B" stroke-width="1.2" stroke-dasharray="6,5"/>
+  <line x1="60" y1="250" x2="940" y2="250" stroke="#334155" stroke-width="1" stroke-dasharray="3,4"/>
+
+  <!-- Y-Axis Labels -->
+  <text x="52" y="134" text-anchor="end" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">12.0 V</text>
+  <text x="52" y="189" text-anchor="end" fill="#FBBF24" font-family="ui-monospace, monospace" font-size="11">10.5 V</text>
+  <text x="52" y="254" text-anchor="end" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">8.5 V</text>
+
+  <!-- Trigger Vertical Line -->
+  <line x1="340" y1="64" x2="340" y2="290" stroke="#F59E0B" stroke-width="2" stroke-dasharray="4,3"/>
+
+  <!-- Fast 500 Hz MCP3008 Rail Waveform -->
+  <path d="M 60 130 L 320 130
+           C 332 130, 336 165, 340 185
+           C 350 232, 365 256, 395 256
+           C 435 256, 470 245, 510 218
+           C 545 194, 585 142, 640 132
+           L 900 130"
+        fill="none" stroke="#22D3EE" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Slow 10 Hz INA219 Zero-Order Hold Steps (Conceptual) -->
+  <path d="M 60 138 L 320 138 L 320 220 L 420 220 L 420 246 L 520 246 L 520 176 L 620 176 L 620 138 L 900 138"
+        fill="none" stroke="#10B981" stroke-width="2" stroke-dasharray="5,3"/>
+
+  <!-- Trigger Point -->
+  <circle cx="340" cy="185" r="6" fill="#F59E0B" stroke="#0F172A" stroke-width="2"/>
+
+  <!-- X-Axis Labels -->
+  <text x="60" y="310" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">-1000 ms</text>
+  <text x="340" y="310" text-anchor="middle" fill="#FBBF24" font-family="ui-monospace, monospace" font-size="11" font-weight="bold">0 ms (TRIG)</text>
+  <text x="620" y="310" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">+1000 ms</text>
+  <text x="900" y="310" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">+2000 ms</text>
+
+  <!-- Legend -->
+  <line x1="60" y1="344" x2="88" y2="344" stroke="#22D3EE" stroke-width="3"/>
+  <text x="96" y="348" fill="#E2E8F0" font-family="system-ui, sans-serif" font-size="12">MCP3008 rail_mv (500 Hz / 2 ms)</text>
+
+  <line x1="340" y1="344" x2="368" y2="344" stroke="#10B981" stroke-width="2" stroke-dasharray="5,3"/>
+  <text x="376" y="348" fill="#E2E8F0" font-family="system-ui, sans-serif" font-size="12">INA219 10 Hz context (100 ms zero-order hold)</text>
+
+  <circle cx="705" cy="344" r="5" fill="#F59E0B"/>
+  <text x="716" y="348" fill="#FCD34D" font-family="system-ui, sans-serif" font-size="12">Frozen 1500-sample snapshot -&gt; .TMP -&gt; fsync -&gt; .CSV</text>
+</svg>

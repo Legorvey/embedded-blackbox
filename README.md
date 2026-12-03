@@ -1,70 +1,87 @@
-# Embedded Event Black Box
+<div align="center">
 
-> **Proyek Kelompok Mata Kuliah Sistem Tertanam (UNPAD)**  
-> **Baseline Arsitektur Aktif:** Motion Event Black Box (`ESP32-S3` + `ESP-IDF v5.4.4` + `FreeRTOS`)  
-> **Status Hardware Fisik:** `UNVERIFIED ON HARDWARE` (seluruh verifikasi saat ini berupa *host test*, *mocked test*, *cross-compile*, dan ELF build).
+# ESP32-S3 Motion Event Black Box
 
-Repositori ini adalah **pusat proyek dan basis pengetahuan rekayasa (*project-centric repository*)** untuk seluruh tim **Embedded Event Black Box** (5 modul, 5 anggota tim). Komponen `blackbox_storage` (`components/blackbox_storage/`) adalah salah satu komponen di dalam proyek ini bersama modul IMU, Interface, dan Core.
+**Deterministic Pre/Post-Event Motion Data Recorder with Atomic SD Storage, Dual-IMU Acquisition, and Wi-Fi/OLED Telemetry**
+
+[![Target](https://img.shields.io/badge/MCU-ESP32--S3-0F172A?style=flat-square)](https://www.espressif.com/)
+[![Framework](https://img.shields.io/badge/ESP--IDF-v5.4.4-1E293B?style=flat-square)](https://docs.espressif.com/projects/esp-idf/)
+[![Architecture](https://img.shields.io/badge/Architecture-Motion%20Event%20Black%20Box-0369A1?style=flat-square)](#system-architecture)
+[![Hardware](https://img.shields.io/badge/Hardware-Unverified%20(GPIO__NUM__NC)-B45309?style=flat-square)](#verification--limitations)
+
+</div>
 
 ---
 
-## Peta Struktur Proyek & Kepemilikan Tim
+## Overview
 
-| Komponen / Direktori | Pemilik & Peran | Status Kode & Verifikasi | Lokasi / Catatan |
+The **ESP32-S3 Motion Event Black Box** continuously buffers dual-IMU motion telemetry in RAM and atomically persists pre-trigger, trigger, and post-trigger event windows to microSD storage when a configurable motion threshold streak is detected.
+
+> **Historical Note:** Earlier repository phases explored a *DC Power Glitch Blackbox* architecture. That design is preserved in `docs/` as a historical engineering reference; **Motion Event Black Box** is the active, canonical firmware architecture.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    SPI["BMI160 (SPI3)<br/>~100 rec/s"] --> CORE["blackbox_core<br/>LwRB Pre-Event Ring + Trigger FSM"]
+    I2C["MPU6050 (I2C)<br/>~100 rec/s"] --> CORE
+    CORE -->|"Frozen Event Ownership<br/>Writer Queue + Completion Token"| STOR["blackbox_storage<br/>Atomic .TMP -> .CSV + CRC32"]
+    STOR <-->|"Reader Lease"| IFACE["blackbox_interface<br/>Wi-Fi AP + HTTP + SSD1306 OLED + LED"]
+```
+
+### Core Execution Model (`blackbox_core` + LwRB)
+- **Pre-Event Ring Buffer:** Uses **LwRB** (MIT License) with `lwrb_overwrite_records` whole-record overwrite semantics (`vendor/lwrb/lwrb_ex.c`) so the oldest complete sensor record is evicted without partial-record corruption.
+- **Trigger Detection:** Evaluates threshold, hysteresis, and consecutive **trigger streak** across the combined dual-IMU stream (~200 records/s nominal).
+- **Capture Window:** `400` pre-event + `1` trigger + `400` post-event = **801 records** (~2.0 s pre-event + ~2.0 s post-event at 200 rec/s), with post-event timeout protection if a sensor stalls.
+- **Async Writer Handoff:** Transfers frozen event ownership via FreeRTOS queue to the storage writer task and reclaims buffer slots via completion tokens.
+
+---
+
+## Module Ownership & Provenance
+
+| Component | Path | Primary Author / Submitter | Role |
 |---|---|---|---|
-| `blackbox_core` *(belum ada direktori)* | **Trialdy** — FreeRTOS task 100 Hz, *rolling buffer*, deteksi event, writer queue, `app_main()` gabungan | `PLANNED` (kode belum tersedia) | Kontrak di [`docs/modules/core/README.md`](./docs/modules/core/README.md) |
-| `blackbox_imu_spi` (ADXL345 SPI) | **Abraham** (pembagian dg **Dzikra** *pending*) — sampling akselerometer SPI | `HARDENED` di workbench lokal (`9/9` *mocked* host test, ELF link `v5.4.4`) | Kiriman asli & workbench berstatus **local-only, git-ignored** (menunggu izin publikasi) |
-| `blackbox_imu_i2c` (MPU6050 I2C) | **Abraham** (pembagian dg **Dzikra** *pending*) — sampling giroskop/akselerometer I2C | `HARDENED` di workbench lokal (`9/9` *mocked* host test, ELF link `v5.4.4`) | Kiriman asli & workbench berstatus **local-only, git-ignored** (menunggu izin publikasi) |
-| `blackbox_interface` & `bb_oled_ssd1306` | **Fakih** — Wi-Fi SoftAP, HTTP server unduhan CSV, LED status, OLED opsional | `HARDENED` di workbench lokal (`16/16` *mocked* host test, build gabungan `920,076` B) | Kiriman asli & workbench berstatus **local-only, git-ignored** (menunggu izin publikasi) |
-| [`components/blackbox_storage/`](./components/blackbox_storage/README.md) | **Aditya** — SDSPI, FATFS/VFS, `.TMP`→`.CSV`, CRC-32, *reader-lease* | `IMPLEMENTED` (`9/9` host test PASS, ELF build ESP-IDF `v5.4.4` PASS) | Komponen firmware kanonis + [`tests/`](./tests/run_tests.ps1) + [`evidence/`](./evidence/phase11-reader-lease-host-test-log.txt) |
-| [`main/`](./main/main.c) | Starter `app_main()` (guard `GPIO_NUM_NC` aman saat pin `TBD`) | `IMPLEMENTED` (starter aman) | Menunggu integrasi `blackbox_core` |
-| [`docs/`](./docs/INDEX.md) | Seluruh tim — 13 domain dokumentasi terstruktur | `ACTIVE` (publik-aman) | Panduan belajar, arsitektur, kontrak, verifikasi, & akademik |
-
-> **Catatan Direktori Lokal (*Git-Ignored*):**  
-> Direktori kiriman asli (`blackbox_imu_sensors/`, `blackbox_interface/`), *integration workbench* (`imu_integration_workbench/`, `interface_integration_workbench/`), arsip ZIP referensi, dan dokumen proposal internal dipertahankan secara lokal dan dikecualikan oleh [`.gitignore`](./.gitignore) agar tidak ter-commit tanpa izin publikasi kontributor.  
-> **Catatan Keputusan Arsitektur:** Baseline aktif tetap **Motion Event Black Box**. Proposal alternatif *DC Power Glitch Blackbox* masih berstatus usulan lokal yang belum disetujui tim dan tidak diimplementasikan.
+| **Core & LwRB** | `components/blackbox_core/` | **Trialdy** (`trialdy/main` `3b73454`) | Ring buffer, trigger FSM, FreeRTOS orchestration |
+| **Storage** | `components/blackbox_storage/` | **Aditya** (`e8e99b2`) | Atomic SD `.TMP`→`.CSV`, CRC32, reader-lease, `format_if_mount_failed=false` |
+| **IMU SPI (BMI160 / ADXL345 legacy)** | `components/blackbox_imu_spi/` | **Abraham** *(boundaries pending)* | Native BMI160 SPI3 driver + hardened ADXL345 legacy |
+| **IMU I2C (MPU6050)** | `components/blackbox_imu_i2c/` | **Dzikra** / **Abraham** | Hardened I2C driver adapted to Core |
+| **Interface & OLED** | `components/blackbox_interface/` | **Fakih** | Wi-Fi AP, bounded HTTP download, SSD1306 OLED, `bb_interface_set_led_gpio()` |
+| **Main & Board Config** | `main/` | **Trialdy** | `app_main`, `board_config.h` (`GPIO_NUM_NC` safe defaults) |
 
 ---
 
-## Quick Start (Build & Host Test)
+## Build Instructions (ESP-IDF v5.4.4)
 
-1. **Jalankan Host Unit Test `blackbox_storage` (9/9 kasus uji tanpa hardware):**
-   ```powershell
-   .\tests\run_tests.ps1
-   ```
-2. **Kompilasi Firmware Starter ESP-IDF v5.4.4 (`esp32s3`):**
-   ```powershell
-   idf.py set-target esp32s3
-   idf.py build
-   ```
-   > **Catatan Keselamatan:** Pin SPI di [`main/main.c`](./main/main.c) masih `GPIO_NUM_NC` (`-1`), sehingga firmware starter sengaja keluar dini dan aman dikompilasi tanpa board fisik. Jangan melakukan *flash* hardware sebelum checklist [`docs/hardware/hardware-bringup.md`](./docs/hardware/hardware-bringup.md) terpenuhi.
+```powershell
+# 1. Safe Default Build (GPIO_NUM_NC, BB_ENABLE_OLED=0)
+idf.py -B build_safe build
+
+# 2. Isolated Compile/Link Verification Only (BUILD-TEST ONLY — DO NOT FLASH)
+idf.py -B build_enabled -DBB_BUILD_TEST_ENABLE_ALL=1 build
+```
+
+> [!WARNING]
+> `BB_BUILD_TEST_ENABLE_ALL=1` is strictly for compile/link symbol verification. Never flash `build_enabled` to hardware until physical pinouts, 4 MB Flash / 2 MB app partition sizing, and electrical bring-up are verified.
 
 ---
 
-## Mulai Dari Mana?
+## Verification & Limitations
 
-| Peran Anda | Titik Masuk Utama | Bacaan Lanjutan |
+| Suite | Scope | Result |
 |---|---|---|
-| **Mahasiswa / Pemula Embedded** | [`START_HERE.md`](./START_HERE.md) | [`docs/learning/README.md`](./docs/learning/README.md) · [`docs/project/overview.md`](./docs/project/overview.md) |
-| **Anggota Tim & Integrator** | [`TEAM_MODULES.md`](./TEAM_MODULES.md) · [`TEAM_HANDOFF.md`](./TEAM_HANDOFF.md) | [`docs/team/README.md`](./docs/team/README.md) · [`docs/architecture/README.md`](./docs/architecture/README.md) |
-| **Pengembang Modul Tertentu** | [`docs/modules/README.md`](./docs/modules/README.md) | [`docs/development/README.md`](./docs/development/README.md) · [`docs/verification/README.md`](./docs/verification/README.md) |
-| **Persiapan Laporan & Sidang** | [`docs/academic/README.md`](./docs/academic/README.md) | [`docs/verification/verification-status.md`](./docs/verification/verification-status.md) |
-| **Asisten AI (Baru Masuk)** | [`AI_CONTEXT.md`](./AI_CONTEXT.md) · [`AGENTS.md`](./AGENTS.md) | [`docs/ai-handoff/READING_ROUTER.md`](./docs/ai-handoff/READING_ROUTER.md) · [`AI_PROMPTS.md`](./AI_PROMPTS.md) |
+| `tests/test_blackbox_storage_host.c` | Canonical Storage (CSV, CRC32, fault injection, reader-lease) | **9/9 PASS** |
+| `components/blackbox_core/tests/test_lwrb.c` | LwRB whole-record overwrite | **PASS** |
+| `components/blackbox_core/tests/test_core.c` | Core FSM, streak, frozen ownership, timeout | **PASS** |
+| `tests/test_bmi160_spi_host.c` & `tests/test_bmi160_e2e_host.c` | BMI160 SPI + Core->Storage E2E host suite | **7/7 + E2E PASS** |
+| `interface_integration_workbench/tests/run_interface_tests.ps1` | Interface HTTP, SSD1306 OLED, Reader-Lease | **16/16 PASS** |
+| Physical ESP32-S3 Hardware | Sensor bus timing, SD card, Wi-Fi/OLED runtime | **UNVERIFIED ON HARDWARE** |
 
 ---
 
-## Peta Domain Dokumentasi (`docs/`)
+## Documentation & Upstream Sync
 
-1. **[`docs/project/`](./docs/project/README.md)** — Gambaran proyek, kebutuhan akademik, status terkini, dan roadmap.
-2. **[`docs/architecture/`](./docs/architecture/README.md)** — Arsitektur sistem, kontrak data, FreeRTOS, topologi bus, anggaran memori, dan failure modes.
-3. **[`docs/hardware/`](./docs/hardware/README.md)** — ESP32-S3, inventaris hardware, pemetaan GPIO (`TBD`), microSD, ADXL345, MPU6050, catatan kompatibilitas MPU9250, OLED, dan bring-up.
-4. **[`docs/modules/`](./docs/modules/README.md)** — Dokumentasi mendalam `storage` (termasuk [code walkthrough](./docs/modules/storage/code-walkthrough.md)), `imu-spi`, `imu-i2c`, `interface`, `oled`, dan kontrak `core` (`PLANNED`).
-5. **[`docs/learning/`](./docs/learning/README.md)** — 27 modul belajar mandiri dalam Bahasa Indonesia (dari C & pointer hingga FreeRTOS, FATFS, DMA, SoftAP, dan CRC-32).
-6. **[`docs/development/`](./docs/development/README.md)** — Setup ESP-IDF v5.4.4, build, konvensi kode, alur Git, dan troubleshooting.
-7. **[`docs/verification/`](./docs/verification/README.md)** — Status verifikasi jujur, strategi uji, matriks bukti, dan rencana uji hardware.
-8. **[`docs/decisions/`](./docs/decisions/README.md)** — Decision log, ADR, pertanyaan terbuka, opsi arsitektur, dan risk register.
-9. **[`docs/team/`](./docs/team/README.md)** — Kepemilikan 5 modul tim, papan tugas, roadmap integrasi, dan alur serah terima.
-10. **[`docs/ai-handoff/`](./docs/ai-handoff/README.md)** — Sistem kolaborasi AI netral-model, *reading router*, aturan verifikasi, dan *handoff protocol*.
-11. **[`docs/academic/`](./docs/academic/README.md)** — Kerangka laporan, panduan presentasi, rencana demo, dan latihan tanya-jawab dosen.
-12. **[`docs/templates/`](./docs/templates/README.md)** — Template Markdown untuk keputusan, tugas, bukti uji, handoff, dan laporan bug.
-13. **[`docs/references/`](./docs/references/README.md)** — Referensi datasheet resmi, dokumentasi ESP-IDF v5.4.4, dan FreeRTOS.
+- **Upstream Provenance & Sync:** [UPSTREAM_SYNC.md](./UPSTREAM_SYNC.md) & [prompts/upstream_sync.md](./prompts/upstream_sync.md)
+- **Core & LwRB Deep Dive:** [docs/modules/core/README.md](./docs/modules/core/README.md)
+- **AI Onboarding:** [AI_CONTEXT.md](./AI_CONTEXT.md) & [AGENTS.md](./AGENTS.md)

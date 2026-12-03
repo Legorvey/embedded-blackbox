@@ -1,10 +1,12 @@
-﻿# Status Verifikasi Jujur (*Verification Status*)
+﻿# Status Verifikasi Kanonis (Phase 13)
 
-> **Aturan Keras:** Lulus *host test* atau *ELF build* **bukan** bukti perangkat keras fisik berfungsi. Seluruh subsistem saat ini berstatus **`UNVERIFIED ON HARDWARE`**.
-
-| Komponen | Host / Mocked Tests | Cross-Compile / ELF Build | Hardware Fisik | Sumber Bukti Aktual |
-|---|---|---|---|---|
-| **`blackbox_storage` (Repo)** | **`9/9 PASS`** (GCC 4.9.2 & MATLAB lcc64) | Cross-compile `blackbox_storage_esp32s3.o` (`162,760` B, `0 warnings`); native ESP-IDF `v5.4.4` (`esp32s3`) post-migration clean build PASS (`2026-11-29`: `embedded_blackbox.bin` `205,056` B, `bootloader.bin` `20,928` B, `partition-table.bin` `3,072` B, `libblackbox_storage.a` `208,468` B) | **`UNVERIFIED`** | [`phase11-reader-lease-host-test-log.txt`](../../evidence/phase11-reader-lease-host-test-log.txt), [`build-and-test-log.txt`](../../evidence/build-and-test-log.txt) |
-| **`blackbox_imu_spi` & `blackbox_imu_i2c` (Workbench)** | **`9/9 PASS`** (*mocked* host test) | ELF link ESP-IDF `v5.4.4` (`esp32s3`) PASS | **`UNVERIFIED`** | `imu_integration_workbench/tests/run_imu_tests.ps1` *(local-only, git-ignored)* |
-| **`blackbox_interface` & `bb_oled_ssd1306` (Workbench)** | **`16/16 PASS`** (*mocked* host test, 3 executable) | Build gabungan ESP-IDF `v5.4.4` **`920,076` B** PASS | **`UNVERIFIED`** | `interface_integration_workbench/evidence/phase10-build-and-test-log.txt` *(local-only, git-ignored)* |
-| **`blackbox_core`** | **Tidak ada** (`PLANNED`) | **Tidak ada** | **`UNVERIFIED`** | Kode belum diterima dari Trialdy |
+| Suite / Target | Perintah / Lokasi | Hasil | Catatan |
+|---|---|---|---|
+| **BMI160 SPI Host Mock** | `tests/test_bmi160_spi_host.c` | **7/7 PASS** | Menguji `CHIP_ID=0xD1`, framing SPI, `PMU_STATUS`, scaling `mg`/`mdps`, rollback, `deinit` |
+| **Interface, OLED & Lease Host** | `tests/test_blackbox_interface_host.c`, `tests/test_oled_ssd1306_host.c` | **10/10 + 5/5 PASS** | Menguji SoftAP/HTTP, OLED `128x32` (I2C1), dan LED disabled (`GPIO_NUM_NC`) pada sumber kanonis |
+| **BMI160 SPI & Core->Storage E2E** | `tests/test_bmi160_spi_host.c`, `tests/test_bmi160_e2e_host.c` | **7/7 + E2E PASS** | Menguji driver `bb_bmi160_spi.c` dan alur `BB_SENSOR_BMI160_SPI (3)` melalui `blackbox_core` -> `blackbox_storage` |
+| **ESP-IDF v5.4.4 Native Build** | `idf.py -B C:\tmp\bb_p13b_safe build` & `bb_p13b_prop` | **PASS (exit 0)** | Default safe (819,392 B) & `BB_PROFILE_TRIALDY_PROPOSED` (923,704 B, compile/link only); **UNVERIFIED ON HARDWARE** |
+| **Storage Host** | `tests/test_blackbox_storage_host.c` | **9/9 PASS** *(Phase 12D)* | `blackbox_storage.c` tidak diubah |
+| **Core & LwRB** | `components/blackbox_core/tests/` | **PASS** *(Phase 12D)* | `blackbox_core` tidak diubah |
+| **ESP-IDF v5.4.4 Firmware** | `idf.py -B build_safe build` & `build_trialdy_proposed` | **BLOCKED (Env)** | `idf5.4_py3.13_env` tidak ditemukan di mesin lokal; belum di-build di Phase 13 |
+| **Hardware Fisik** | — | **UNVERIFIED** | Belum ada flashing atau uji fisik |

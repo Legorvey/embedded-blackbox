@@ -1,10 +1,11 @@
 # Domain `architecture/` — Arsitektur Sistem & Kontrak Teknis
 
-Domain ini mendokumentasikan desain arsitektur **Embedded Event Black Box**, memisahkan secara tegas antara **implementasi aktual** (di repositori dan *workbench*) dan **komponen yang masih direncanakan (`PLANNED`)**.
+Domain ini mendokumentasikan desain arsitektur **DC Power Glitch Blackbox (Electrical Event Data Recorder)** sebagai baseline aktif proyek, memisahkan secara tegas antara **implementasi aktual** (`components/blackbox_storage/`), **kebutuhan & hasil audit SRS** (`requirements-and-audit.md`), **aset workbench lokal** (*git-ignored*), dan **komponen yang masih direncanakan (`PLANNED`)**.
 
 ## Daftar Dokumen
 
-- [`system-architecture.md`](./system-architecture.md) — Diagram blok 5 modul, alur *state machine*, alur data *end-to-end*, dan *failure modes*.
-- [`data-contracts.md`](./data-contracts.md) — Struktur data aktual (`bb_adxl345_sample_t`, `bb_mpu6050_sample_t`, `bb_storage_sample_t`, `bb_event_record_t`, `bb_interface_status_t`), skema CSV v1, dan aturan CRC-32.
-- [`freertos-and-concurrency.md`](./freertos-and-concurrency.md) — Pembagian task FreeRTOS (rencana Core + task UI aktual), mutex statis Storage, `__atomic_load_n`, dan *reader lease*.
-- [`bus-topology-and-resources.md`](./bus-topology-and-resources.md) — Topologi SPI/I2C, kepemilikan bus (`manage_spi_bus`, `existing_bus`), anggaran memori/partisi, dan aturan `vfs_fat.c`.
+- [`requirements-and-audit.md`](./requirements-and-audit.md) — **Wajib baca pertama:** Audit rekayasa lengkap atas `FR-01`..`FR-08` & `NFR-01`..`NFR-07`, temuan keselamatan listrik (resistor 5 W), determinisme 500 Hz, dan kepemilikan buffer.
+- [`system-architecture.md`](./system-architecture.md) — Diagram blok 5 tanggung jawab sistem, *state machine* (`INIT/SELF-TEST` → `ARMED` → `TRIGGERED` → `COMMIT` / `DEGRADED`), alur data, dan FMEA.
+- [`data-contracts.md`](./data-contracts.md) — Usulan kontrak data Power (`bb_power_sample_t`, skema `CSV v2`) serta kompatibilitas kontrak `CSV v1` (`bb_storage_sample_t`, `bb_event_record_t`) yang saat ini ada di `blackbox_storage.h`.
+- [`freertos-and-concurrency.md`](./freertos-and-concurrency.md) — Arsitektur task dual-core (Core 1 500 Hz + Core 0 10 Hz/Writer/Wi-Fi/OLED), mutex statis Storage, status *lock-free*, dan *reader-lease* APIs.
+- [`bus-topology-and-resources.md`](./bus-topology-and-resources.md) — Pemisahan `SPI2_HOST` (microSD) & `SPI3_HOST` (MCP3008), berbagi `I2C_NUM_0` (INA219 + SSD1306), anggaran RAM 48 KB & partisi Flash $\ge 1.5\text{--}2.0\text{ MB}$, dan aturan `vfs_fat.c`.

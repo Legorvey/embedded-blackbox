@@ -1,6 +1,6 @@
-# AI_CONTEXT.md — Konteks Teknis Proyek Menyeluruh (Model-Agnostic)
+# AI_CONTEXT.md â€” Konteks Teknis Proyek Menyeluruh (Model-Agnostic)
 
-> **Cakupan Dokumen:** Seluruh proyek **Embedded Event Black Box** (5 modul tim, repositori Git tunggal di akar `Black Box/`, 13 domain `docs/`).  
+> **Cakupan Dokumen:** Seluruh proyek **ESP32-S3 Motion Event Black Box** (repositori Git tunggal di akar `Black Box/`, branch aktif `feat/monorepo`).  
 > **Tujuan:** Memberikan konteks akurat dan netral-model kepada asisten AI mana pun tanpa memerlukan riwayat percakapan sebelumnya.
 
 ---
@@ -10,54 +10,35 @@
 Jika terjadi perbedaan antar-dokumen, ikuti urutan otoritas berikut (tertinggi ke terendah):
 
 1. **Kode Sumber & Header C Aktual (Ter-track di Repositori):**
-   - Storage kanonis: `components/blackbox_storage/include/blackbox_storage.h` & `components/blackbox_storage/blackbox_storage.c`
-   - Entrypoint starter: `main/main.c`
-   - Konfigurasi proyek: `CMakeLists.txt`, `sdkconfig.defaults`
-2. **Workbench Lokal (*Git-Ignored*, Belum Dipublikasikan ke Git):**
-   - IMU hardened (lokal): `imu_integration_workbench/` (`blackbox_imu_spi`, `blackbox_imu_i2c`; kiriman asli di `blackbox_imu_sensors/`)
-   - Interface & OLED hardened (lokal): `interface_integration_workbench/` (`blackbox_interface`, `bb_oled_ssd1306`; kiriman asli PlatformIO di `blackbox_interface/`)
+   - Core & LwRB: `components/blackbox_core/` (Trialdy `3b73454` + LwRB MIT)
+   - Storage kanonis: `components/blackbox_storage/` (Aditya, `e8e99b2` tidak diubah)
+   - IMU SPI (BMI160 primary + ADXL345 legacy): `components/blackbox_imu_spi/` (`bb_bmi160_spi.c/.h` + Abraham's hardened ADXL345)
+   - IMU I2C (MPU6050): `components/blackbox_imu_i2c/` (Dzikra / Abraham, hardened)
+   - Interface & OLED (128x32 on I2C1): `components/blackbox_interface/` (Fakih, hardened + `bb_interface_set_led_gpio()` adapter)
+   - Orkestrasi utama: `main/main.c`, `main/board_config.h`, `CMakeLists.txt`, `partitions.csv`, `sdkconfig.defaults`
+2. **Catatan Sinkronisasi Upstream:**
+   - `UPSTREAM_SYNC.md` (provenance `trialdy/main` SHA `3b734543416dc2e246be2548b594670d9e1427af`, lisensi, dan prosedur sinkronisasi)
+   - `prompts/upstream_sync.md` (prompt sinkronisasi ulang)
 3. **Suite Uji & Log Bukti Terukur:**
-   - Storage (tracked): `tests/test_blackbox_storage_host.c`, `evidence/phase11-reader-lease-host-test-log.txt` (`9/9` host test PASS), `evidence/build-and-test-log.txt` (build historis `205,056` B)
-   - IMU workbench (lokal): `9/9` *mocked* host test PASS, ELF link ESP-IDF `v5.4.4` PASS
-   - Interface workbench (lokal): `16/16` *mocked* host test PASS, build gabungan `920,076` B
-4. **Dokumen Kontrak & Inventaris:**
-   - `AGENTS.md`, `TEAM_MODULES.md`, `TEAM_HANDOFF.md`, `docs/architecture/data-contracts.md`, `docs/verification/verification-status.md`
-5. **Proposal Internal (Lokal Only, Git-Ignored):**
-   - Usulan alternatif *DC Power Glitch Blackbox* berstatus **pending / tidak disetujui** dan dikecualikan dari repositori publik.
+   - Storage: `tests/test_blackbox_storage_host.c` (**9/9 PASS**)
+   - Core & LwRB: `components/blackbox_core/tests/test_core.c` & `test_lwrb.c` (**PASS**)
+   - IMU mocked: `imu_integration_workbench/tests/run_imu_tests.ps1` (**9/9 PASS**)
+   - Interface, OLED & Lease mocked: `interface_integration_workbench/tests/run_interface_tests.ps1` (**16/16 PASS**)
+   - ESP-IDF v5.4.4 builds (`build_safe` dan `build_enabled` dengan `BB_BUILD_TEST_ENABLE_ALL=1`)
+4. **Arsip Historis (Non-Aktif):**
+   - **DC Power Glitch Blackbox** diarsipkan sebagai alternatif historis; materi rekayasa dan pembelajarannya tetap dipertahankan untuk referensi.
 
 ---
 
-## 2. Matriks Ketersediaan Modul & Kepemilikan Tim
+## 2. Matriks Modul & Kepemilikan Tim (Kanonial)
 
-| Modul | Pemilik / Provenance | Lokasi Sumber Terbaru | Status Kode | Verifikasi Terukur |
+| Modul | Pemilik / Provenance | Lokasi Kanonis | Status | Verifikasi |
 |---|---|---|---|---|
-| `blackbox_storage` | **Aditya** (Terkonfirmasi) | `components/blackbox_storage/` (tracked) | `IMPLEMENTED` (header publik + test hooks) | `9/9` host test PASS (GCC 4.9.2 & MATLAB lcc64), cross-compile `162,760` B `0 warnings`, historical full build `205,056` B |
-| `blackbox_imu_spi` (ADXL345) | **Abraham** (pembagian dg **Dzikra** *pending*) | `imu_integration_workbench/` (*local-only, git-ignored*) | `HARDENED (Workbench)` (4 fungsi publik) | `9/9` *mocked* host test PASS, ELF link ESP-IDF `v5.4.4` PASS |
-| `blackbox_imu_i2c` (MPU6050) | **Abraham** (pembagian dg **Dzikra** *pending*) | `imu_integration_workbench/` (*local-only, git-ignored*) | `HARDENED (Workbench)` (4 fungsi publik) | `9/9` *mocked* host test PASS, ELF link ESP-IDF `v5.4.4` PASS |
-| `blackbox_interface` | **Fakih** (Terkonfirmasi) | `interface_integration_workbench/` (*local-only, git-ignored*) | `HARDENED (Workbench)` (9 fungsi publik + HTTP chunked + Kconfig) | `16/16` *mocked* host test PASS, build gabungan `920,076` B |
-| `bb_oled_ssd1306` | Tambahan Phase 10 (kandidat opsional) | `interface_integration_workbench/` (*local-only, git-ignored*) | `OPTIONAL / DISABLED BY DEFAULT` (7 fungsi publik) | Tercakup di `16/16` *mocked* host test & build gabungan |
-| `blackbox_core` | **Trialdy** (Terkonfirmasi, kode belum ada) | *Belum ada direktori* | `PLANNED / NOT IMPLEMENTED` | Tidak ada |
+| `blackbox_core` | **Trialdy** (`trialdy/main` `3b73454`) | `components/blackbox_core/` | `CANONICAL` | `test_core.c` + `test_lwrb.c` PASS |
+| `blackbox_storage` | **Aditya** (`e8e99b2`) | `components/blackbox_storage/` | `CANONICAL` | `9/9` host test PASS |
+| `blackbox_imu_spi` | **Abraham** *(batas kepenulisan pending)* | `components/blackbox_imu_spi/` | `CANONICAL` | `9/9` IMU mocked test PASS |
+| `blackbox_imu_i2c` | **Dzikra** / **Abraham** | `components/blackbox_imu_i2c/` | `CANONICAL` | `9/9` IMU mocked test PASS |
+| `blackbox_interface` | **Fakih** | `components/blackbox_interface/` | `CANONICAL` | `16/16` Interface/OLED/Lease PASS |
+| `main/` | **Trialdy** | `main/main.c`, `main/board_config.h` | `CANONICAL` | ESP-IDF v5.4.4 build PASS |
 
-> **Peringatan Kritis:** Salinan `blackbox_storage` lama di `blackbox_imu_sensors/components/blackbox_storage/` adalah salinan usang dan **dilarang** dipakai. Selalu gunakan `components/blackbox_storage/`.
-
----
-
-## 3. Ringkasan Kontrak Teknis Kritis
-
-- **Target & Framework:** `esp32s3`, **ESP-IDF v5.4.4**, bahasa **C**, `CONFIG_FREERTOS_HZ=1000`, `CONFIG_FATFS_FS_LOCK=16`, `CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144`.
-- **Satuan Sensor Seragam:** Akselerasi `int32_t` dalam **milli-g (`mg`)**; kecepatan sudut `int32_t` dalam **milli-deg/s (`mdps`)**; timestamp `esp_timer_get_time()` dalam **mikrodetik (`us`)**.
-- **Storage Engine (`components/blackbox_storage/`):**
-  - `format_if_mount_failed` wajib `false`.
-  - Penulisan dua tahap: `E<7-hex>.TMP` → header `# ` + kolom + sampel + footer `# END_EVENT,count=<N>,crc32=0x<8-HEX>` → `fflush` → `fsync` → `fclose` → `rename` ke `.CSV`.
-  - `BB_STORAGE_MAX_SAMPLES = 2048U` (cukup untuk 2 sensor × 100 Hz × 10 s = `2,000` sampel + margin 48).
-  - *Reader lease* (`bb_storage_open_completed_event`, `bb_storage_read_event_chunk`, `bb_storage_close_event_reader`) memegang slot reader di luar mutex utama agar HTTP download lambat tidak memblokir `bb_storage_write_event()` dan `bb_storage_deinit()` menolak unmount bila `active_readers > 0`.
-- **Bus & Pinout:**
-  - Semua pin hardware fisik masih `TBD` / `UNVERIFIED ON HARDWARE`.
-  - Rekomendasi arsitektur: `SPI2_HOST` untuk microSD (`SDSPI_DEFAULT_HOST`), `SPI3_HOST` untuk ADXL345 (`max_transfer_sz = 64`, Mode 3), `I2C_NUM_0` (`driver/i2c_master.h`) untuk MPU6050 (`0x68`) dan opsional OLED SSD1306 (`0x3C`) melalui `existing_bus`.
-
----
-
-## 4. Batas Repositori Publik vs Lokal
-
-- **Repositori Git (`Black Box/`):** Seluruh file yang ter-track Git harus **100% mandiri (*self-contained*)**. Tidak boleh ada link keluar repo (`../`), tidak boleh menyertakan kode kontributor tanpa izin publikasi tertulis & lisensi, dan tidak boleh menyertakan proposal internal privat atau path absolut mesin lokal.
-- **Direktori Lokal (*Git-Ignored*):** `blackbox_imu_sensors/`, `blackbox_interface/`, `imu_integration_workbench/`, `interface_integration_workbench/`, arsip `.zip`, dan proposal internal tetap aman di lokal tanpa masuk ke indeks Git atau GitHub Download ZIP.
+> **Keselamatan Hardware:** Default `main/board_config.h` menggunakan `GPIO_NUM_NC` dan `BB_ENABLE_OLED=0`. `BB_BUILD_TEST_ENABLE_ALL` hanya untuk uji compile/link (`BUILD-TEST ONLY â€” DO NOT FLASH`). Hardware fisik belum diverifikasi.

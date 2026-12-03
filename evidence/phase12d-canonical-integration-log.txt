@@ -1,0 +1,25 @@
+# Phase 12D Canonical Integration & Verification Evidence
+
+- **Branch:** `feat/system-integration`
+- **Upstream Source:** `trialdy/main` (`3b734543416dc2e246be2548b594670d9e1427af`)
+- **Authorization:** Team-confirmed Motion Event Black Box, Trialdy Core/orchestration baseline, and contributor redistribution/adaptation permission.
+
+## Host Regression Suites
+- `tests/test_blackbox_storage_host.c` (`BB_STORAGE_HOST_TEST`): **9/9 PASS** (exit 0)
+- `components/blackbox_core/tests/test_lwrb.c`: **PASS** (exit 0)
+- `components/blackbox_core/tests/test_core.c`: **PASS** (exit 0)
+- `imu_integration_workbench/tests/run_imu_tests.ps1`: **9/9 PASS** (exit 0)
+- `interface_integration_workbench/tests/run_interface_tests.ps1`: **16/16 PASS** (10 Interface + 5 OLED + 1 Lease, exit 0)
+
+## Native ESP-IDF v5.4.4 Builds (`esp32s3`)
+1. **Default Safe Build (`build_safe`):**
+   - `esp32s3_motion_blackbox.bin`: `0xc8130` bytes (819,504 B)
+   - App partition (`0x200000` bytes): `0x137ed0` bytes (61%) free
+   - Defaults: `GPIO_NUM_NC`, `BB_ENABLE_OLED=0`
+2. **Isolated All-Components-Enabled Build (`build_enabled`, `BB_BUILD_TEST_ENABLE_ALL=1`, BUILD-TEST ONLY — DO NOT FLASH):**
+   - `esp32s3_motion_blackbox.bin`: `0xe1860` bytes (923,744 B)
+   - App partition (`0x200000` bytes): `0x11e7a0` bytes (56%) free
+   - Confirmed ELF symbols: `bb_core_*`, `lwrb_overwrite_records`, `bb_storage_*`, `bb_adxl345_*`, `bb_mpu6050_*`, `bb_interface_*`, `bb_interface_set_led_gpio`, `bb_oled_*`.
+
+## Unverified on Hardware
+- Physical ESP32-S3 pinout, 4 MB Flash / 2 MB partition confirmation, sensor bus timing, SD card, and Wi-Fi/OLED runtime remain `UNVERIFIED ON HARDWARE`.
