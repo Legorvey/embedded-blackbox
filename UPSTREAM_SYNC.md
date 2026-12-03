@@ -23,7 +23,7 @@
 1. **`components/blackbox_interface/`**: Added `bb_interface_set_led_gpio(gpio_num_t)` compatibility adapter so `main/main.c` calls it unchanged while preserving hardened Wi-Fi/HTTP/OLED/reader-lease behavior.
 2. **`main/board_config.h`**: Preserved `GPIO_NUM_NC` and `BB_ENABLE_OLED=0` safe defaults; added `BB_SPI_SENSOR_BACKEND` (`BB_SPI_BACKEND_BMI160` default, `BB_SPI_BACKEND_ADXL345` legacy) and `BB_PROFILE_TRIALDY_PROPOSED` / `BB_BUILD_TEST_ENABLE_ALL` (`COMPILE/LINK TEST ONLY — DO NOT FLASH`).
 3. **`components/blackbox_imu_spi/`**: Added native ESP-IDF v5.4.4 BMI160 SPI driver (`bb_bmi160_spi.c`, `include/bb_bmi160_spi.h`) while preserving ADXL345 (`blackbox_imu_spi.c/.h`).
-4. **`components/blackbox_storage/include/blackbox_storage.h`**: Added `BB_SENSOR_BMI160_SPI = 3` to `bb_sensor_id_t` without modifying serialization.
+5. **Phase 13B Verification & Alignment**: Recovered ESP-IDF v5.4.4 native builds (default safe + `BB_PROFILE_TRIALDY_PROPOSED`), verified BMI160 Core->Storage E2E (`BB_SENSOR_BMI160_SPI = 3`), moved Interface/OLED 128x32 host tests to canonical `tests/`, and updated `blackbox_interface.c` status label to `BMI160 SPI`. Upstream SHA unchanged.
 5. **`components/blackbox_interface/Kconfig`**: Updated `BB_INTERFACE_LED_GPIO` default to `-1` (disabled; GPIO2 allocated to `OLED_SCL`) and `BB_INTERFACE_OLED_HEIGHT` default to `32`.
 
 ## Licenses & Third-Party Notices

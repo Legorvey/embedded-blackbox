@@ -1,0 +1,37 @@
+# Phase 13B Build, Test, and ELF Verification Log
+Date: 2026-12-03
+Branch: feat/system-integration
+
+## 1. ESP-IDF v5.4.4 Environment Recovery
+- Activation: `. "C:\Espressif\tools\Microsoft.v5.4.4.PowerShell_profile.ps1"`
+- `IDF_PATH`: `C:\Espressif\v5.4.4\esp-idf`
+- `IDF_PYTHON_ENV_PATH`: `C:\Espressif\tools\python\v5.4.4\venv`
+- Tools: ESP-IDF v5.4.4, Python 3.13.2, CMake 3.30.2, Ninja 1.12.1, Xtensa GCC 14.2.0
+
+## 2. Canonical Host Regression Tests (MinGW GCC 4.9.2, -Wall -Wextra -Werror)
+- `components/blackbox_core/tests/test_core.c`: PASS (exit 0)
+- `tests/test_blackbox_storage_host.c`: 9/9 PASS (exit 0)
+- `tests/test_bmi160_spi_host.c`: 7/7 PASS (exit 0)
+- `tests/test_bmi160_e2e_host.c`: PASS (exit 0, count=5, BB_SENSOR_BMI160_SPI=3 + ADXL345=2)
+- `tests/test_blackbox_interface_host.c`: 10/10 PASS (exit 0)
+- `tests/test_oled_ssd1306_host.c`: 5/5 PASS (exit 0, OLED 128x32 + disabled LED)
+
+## 3. Native ESP-IDF v5.4.4 Firmware Builds (esp32s3, DO NOT FLASH)
+### Default Safe Profile (`C:\tmp\bb_p13b_safe`)
+- Exit code: 0
+- Total image size: 819,392 bytes
+- Flash Code (.text): 586,130 bytes | Flash Data: 123,312 bytes
+- DIRAM: 181,667 bytes used (53.16%), 160,093 bytes remaining (total 341,760)
+- IRAM: 16,383 bytes used (99.99%), 1 byte remaining (total 16,384)
+- Bootloader: 0x51c0 bytes (0x2e40 bytes / 36% free)
+- ELF symbols: `bb_core_init`, `bb_interface_*`, `bb_oled_ssd1306_*`, `bb_storage_*`, `lwrb_init`
+
+### Proposed Profile (`-DBB_PROFILE_TRIALDY_PROPOSED=1`, `C:\tmp\bb_p13b_prop`, COMPILE/LINK ONLY)
+- Exit code: 0
+- Verified `-DBB_PROFILE_TRIALDY_PROPOSED=1` in `compile_commands.json`
+- Total image size: 923,704 bytes
+- Flash Code (.text): 661,890 bytes | Flash Data: 143,604 bytes
+- DIRAM: 192,127 bytes used (56.22%), 149,633 bytes remaining (total 341,760)
+- IRAM: 16,383 bytes used (99.99%), 1 byte remaining (total 16,384)
+- Bootloader: 0x51c0 bytes (0x2e40 bytes / 36% free)
+- ELF symbols: `bb_bmi160_init`, `bb_bmi160_read_sample`, `bb_bmi160_self_test`, `bb_mpu6050_init`, `bb_mpu6050_read_sample`, `bb_mpu6050_self_test`, `bb_core_init`, `lwrb_*`, `bb_storage_*`, `bb_interface_*`, `bb_oled_ssd1306_*`

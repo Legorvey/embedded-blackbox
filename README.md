@@ -25,7 +25,7 @@ The **ESP32-S3 Motion Event Black Box** continuously buffers dual-IMU motion tel
 
 ```mermaid
 flowchart LR
-    SPI["ADXL345 (SPI)<br/>~100 rec/s"] --> CORE["blackbox_core<br/>LwRB Pre-Event Ring + Trigger FSM"]
+    SPI["BMI160 (SPI3)<br/>~100 rec/s"] --> CORE["blackbox_core<br/>LwRB Pre-Event Ring + Trigger FSM"]
     I2C["MPU6050 (I2C)<br/>~100 rec/s"] --> CORE
     CORE -->|"Frozen Event Ownership<br/>Writer Queue + Completion Token"| STOR["blackbox_storage<br/>Atomic .TMP -> .CSV + CRC32"]
     STOR <-->|"Reader Lease"| IFACE["blackbox_interface<br/>Wi-Fi AP + HTTP + SSD1306 OLED + LED"]
@@ -45,7 +45,7 @@ flowchart LR
 |---|---|---|---|
 | **Core & LwRB** | `components/blackbox_core/` | **Trialdy** (`trialdy/main` `3b73454`) | Ring buffer, trigger FSM, FreeRTOS orchestration |
 | **Storage** | `components/blackbox_storage/` | **Aditya** (`e8e99b2`) | Atomic SD `.TMP`→`.CSV`, CRC32, reader-lease, `format_if_mount_failed=false` |
-| **IMU SPI (ADXL345)** | `components/blackbox_imu_spi/` | **Abraham** *(boundaries pending)* | Hardened SPI driver adapted to Core |
+| **IMU SPI (BMI160 / ADXL345 legacy)** | `components/blackbox_imu_spi/` | **Abraham** *(boundaries pending)* | Native BMI160 SPI3 driver + hardened ADXL345 legacy |
 | **IMU I2C (MPU6050)** | `components/blackbox_imu_i2c/` | **Dzikra** / **Abraham** | Hardened I2C driver adapted to Core |
 | **Interface & OLED** | `components/blackbox_interface/` | **Fakih** | Wi-Fi AP, bounded HTTP download, SSD1306 OLED, `bb_interface_set_led_gpio()` |
 | **Main & Board Config** | `main/` | **Trialdy** | `app_main`, `board_config.h` (`GPIO_NUM_NC` safe defaults) |
@@ -74,7 +74,7 @@ idf.py -B build_enabled -DBB_BUILD_TEST_ENABLE_ALL=1 build
 | `tests/test_blackbox_storage_host.c` | Canonical Storage (CSV, CRC32, fault injection, reader-lease) | **9/9 PASS** |
 | `components/blackbox_core/tests/test_lwrb.c` | LwRB whole-record overwrite | **PASS** |
 | `components/blackbox_core/tests/test_core.c` | Core FSM, streak, frozen ownership, timeout | **PASS** |
-| `imu_integration_workbench/tests/run_imu_tests.ps1` | ADXL345 & MPU6050 mocked host suite | **9/9 PASS** |
+| `tests/test_bmi160_spi_host.c` & `tests/test_bmi160_e2e_host.c` | BMI160 SPI + Core->Storage E2E host suite | **7/7 + E2E PASS** |
 | `interface_integration_workbench/tests/run_interface_tests.ps1` | Interface HTTP, SSD1306 OLED, Reader-Lease | **16/16 PASS** |
 | Physical ESP32-S3 Hardware | Sensor bus timing, SD card, Wi-Fi/OLED runtime | **UNVERIFIED ON HARDWARE** |
 

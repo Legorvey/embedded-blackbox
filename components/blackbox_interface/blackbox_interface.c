@@ -638,7 +638,7 @@ static esp_err_t root_get_handler(httpd_req_t *req)
         "<div class='card'><div class='grid'>"
         "<div><b>System:</b> <span class='b %s'>%s</span></div>"
         "<div><b>MPU6050 I2C:</b> <span class='b %s'>%s</span></div>"
-        "<div><b>ADXL345 SPI:</b> <span class='b %s'>%s</span></div>"
+        "<div><b>BMI160 SPI:</b> <span class='b %s'>%s</span></div>"
         "<div><b>Storage:</b> <span class='b %s'>%s</span></div>"
         "<div><b>Core Events:</b> %lu</div>"
         "<div><b>SoftAP:</b> %s (%u clients)</div>"
