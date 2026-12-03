@@ -11,7 +11,11 @@
 #include "board_config.h"
 #include "blackbox_core.h"
 #include "blackbox_imu_i2c.h"
+#if BB_SPI_SENSOR_BACKEND == BB_SPI_BACKEND_BMI160
+#include "bb_bmi160_spi.h"
+#else
 #include "blackbox_imu_spi.h"
+#endif
 #include "blackbox_interface.h"
 #include "blackbox_storage.h"
 
@@ -46,7 +50,7 @@ static QueueHandle_t s_q_write_req = NULL;
 static QueueHandle_t s_q_write_done = NULL;
 
 static bool s_mpu_ok = false;
-static bool s_adxl_ok = false;
+static bool s_spi_imu_ok = false;
 static bool s_sd_ok = false;
 static uint32_t s_next_event_id = 1UL;
 
@@ -56,7 +60,11 @@ static uint8_t map_core_sensor_to_storage(bb_core_sensor_id_t sensor)
         return (uint8_t)BB_SENSOR_MPU6050_I2C;
     }
     if (sensor == BB_SENSOR_1) {
+#if BB_SPI_SENSOR_BACKEND == BB_SPI_BACKEND_BMI160
+        return (uint8_t)BB_SENSOR_BMI160_SPI;
+#else
         return (uint8_t)BB_SENSOR_ADXL345_SPI;
+#endif
     }
     return (uint8_t)BB_SENSOR_NONE;
 }
@@ -86,7 +94,7 @@ static uint32_t discover_next_event_id(void)
 
 static bb_sys_state_t map_interface_state(const bb_status_t *st)
 {
-    if (!s_sd_ok || (!s_mpu_ok && !s_adxl_ok)) {
+    if (!s_sd_ok || (!s_mpu_ok && !s_spi_imu_ok)) {
         return BB_STATE_FAULT;
     }
     if (st->state == BB_STATE_POST_CAPTURE ||
@@ -198,8 +206,20 @@ static void capture_core_task(void *pvParameters)
             }
         }
 
-        /* 3. Read ADXL345 (SPI3_HOST) -> BB_SENSOR_1 */
-        if (s_adxl_ok) {
+        /* 3. Read SPI IMU (SPI3_HOST) -> BB_SENSOR_1 */
+        if (s_spi_imu_ok) {
+#if BB_SPI_SENSOR_BACKEND == BB_SPI_BACKEND_BMI160
+            bb_bmi160_sample_t bmi;
+            if (bb_bmi160_read_sample(&bmi) == ESP_OK && bmi.timestamp_us >= 0) {
+                bb_sample_t s1 = {
+                    .sensor = BB_SENSOR_1,
+                    .valid = 1U,
+                    .timestamp_us = (uint64_t)bmi.timestamp_us,
+                    .accel_mg = { bmi.accel_x_mg, bmi.accel_y_mg, bmi.accel_z_mg }
+                };
+                (void)bb_ingest(&s_core, &s1);
+            }
+#else
             bb_adxl345_sample_t adxl;
             if (bb_adxl345_read_sample(&adxl) == ESP_OK && adxl.timestamp_us >= 0) {
                 bb_sample_t s1 = {
@@ -210,6 +230,7 @@ static void capture_core_task(void *pvParameters)
                 };
                 (void)bb_ingest(&s_core, &s1);
             }
+#endif
         }
 
         /* 4. Advance core monotonic clock (expires finite post-capture timeout). */
@@ -243,7 +264,7 @@ static void capture_core_task(void *pvParameters)
             bb_interface_status_t ui_st = {
                 .state = map_interface_state(&st),
                 .imu_i2c_ok = s_mpu_ok,
-                .imu_spi_ok = s_adxl_ok,
+                .imu_spi_ok = s_spi_imu_ok,
                 .sd_ok = (bb_storage_get_status() == BB_STORAGE_STATUS_READY),
                 .event_count = (uint32_t)st.completed_ok,
                 .ap_active = false,
@@ -260,7 +281,24 @@ void app_main(void)
 
     /* 1. Bring up SoftAP + HTTP + local status first so DEGRADED telemetry is always reachable. */
     bb_interface_set_led_gpio(BB_LED_PIN);
-    esp_err_t err = bb_interface_init();
+    esp_err_t err = ESP_OK;
+#if BB_ENABLE_OLED
+    if (BB_OLED_PIN_SDA != GPIO_NUM_NC && BB_OLED_PIN_SCL != GPIO_NUM_NC) {
+        bb_interface_config_t if_cfg = BB_INTERFACE_CONFIG_DEFAULT();
+        if_cfg.oled.enabled        = true;
+        if_cfg.oled.manage_i2c_bus = true;
+        if_cfg.oled.i2c_port       = BB_OLED_I2C_PORT;
+        if_cfg.oled.sda_io_num     = BB_OLED_PIN_SDA;
+        if_cfg.oled.scl_io_num     = BB_OLED_PIN_SCL;
+        if_cfg.oled.i2c_addr       = BB_OLED_I2C_ADDR;
+        if_cfg.oled.height         = (bb_oled_height_t)BB_OLED_HEIGHT;
+        err = bb_interface_init_with_config(&if_cfg);
+    } else {
+        err = bb_interface_init();
+    }
+#else
+    err = bb_interface_init();
+#endif
     if (err == ESP_OK) {
         err = bb_interface_start();
     }
@@ -309,7 +347,26 @@ void app_main(void)
         ESP_LOGW(TAG, "MPU6050 pins TBD (GPIO_NUM_NC)");
     }
 
-    /* 4. Init ADXL345 (SPI3_HOST) if physical pins are configured. */
+    /* 4. Init SPI IMU (SPI3_HOST) if physical pins are configured. */
+#if BB_SPI_SENSOR_BACKEND == BB_SPI_BACKEND_BMI160
+    if (BB_BMI160_PIN_CS != GPIO_NUM_NC) {
+        bb_bmi160_config_t bmi_cfg = BB_BMI160_CONFIG_DEFAULT();
+        bmi_cfg.host_id        = BB_BMI160_SPI_HOST;
+        bmi_cfg.mosi_io_num    = BB_BMI160_PIN_MOSI;
+        bmi_cfg.miso_io_num    = BB_BMI160_PIN_MISO;
+        bmi_cfg.sclk_io_num    = BB_BMI160_PIN_SCLK;
+        bmi_cfg.cs_io_num      = BB_BMI160_PIN_CS;
+        bmi_cfg.clock_speed_hz = BB_BMI160_CLK_HZ;
+
+        if (bb_bmi160_init(&bmi_cfg) == ESP_OK && bb_bmi160_self_test() == ESP_OK) {
+            s_spi_imu_ok = true;
+        } else {
+            ESP_LOGE(TAG, "BMI160 init/self-test failed");
+        }
+    } else {
+        ESP_LOGW(TAG, "BMI160 pins TBD (GPIO_NUM_NC)");
+    }
+#else
     if (BB_ADXL_PIN_CS != GPIO_NUM_NC) {
         bb_adxl345_config_t adxl_cfg = BB_ADXL345_CONFIG_DEFAULT();
         adxl_cfg.host_id        = BB_ADXL_SPI_HOST;
@@ -320,13 +377,14 @@ void app_main(void)
         adxl_cfg.clock_speed_hz = BB_ADXL_CLK_HZ;
 
         if (bb_adxl345_init(&adxl_cfg) == ESP_OK && bb_adxl345_self_test() == ESP_OK) {
-            s_adxl_ok = true;
+            s_spi_imu_ok = true;
         } else {
             ESP_LOGE(TAG, "ADXL345 init/self-test failed");
         }
     } else {
         ESP_LOGW(TAG, "ADXL345 pins TBD (GPIO_NUM_NC)");
     }
+#endif
 
     /* 5. Initialize single-owner blackbox_core with static bounded buffers. */
     bb_config_t core_cfg = {
@@ -364,6 +422,6 @@ void app_main(void)
         return;
     }
 
-    ESP_LOGI(TAG, "System tasks running (MPU=%d, ADXL=%d, SD=%d)",
-             (int)s_mpu_ok, (int)s_adxl_ok, (int)s_sd_ok);
+    ESP_LOGI(TAG, "System tasks running (MPU=%d, SPI_IMU=%d, SD=%d)",
+             (int)s_mpu_ok, (int)s_spi_imu_ok, (int)s_sd_ok);
 }

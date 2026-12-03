@@ -12,9 +12,9 @@ Jika terjadi perbedaan antar-dokumen, ikuti urutan otoritas berikut (tertinggi k
 1. **Kode Sumber & Header C Aktual (Ter-track di Repositori):**
    - Core & LwRB: `components/blackbox_core/` (Trialdy `3b73454` + LwRB MIT)
    - Storage kanonis: `components/blackbox_storage/` (Aditya, `e8e99b2` tidak diubah)
-   - IMU SPI (ADXL345): `components/blackbox_imu_spi/` (Abraham, hardened)
+   - IMU SPI (BMI160 primary + ADXL345 legacy): `components/blackbox_imu_spi/` (`bb_bmi160_spi.c/.h` + Abraham's hardened ADXL345)
    - IMU I2C (MPU6050): `components/blackbox_imu_i2c/` (Dzikra / Abraham, hardened)
-   - Interface & OLED: `components/blackbox_interface/` (Fakih, hardened + `bb_interface_set_led_gpio()` adapter)
+   - Interface & OLED (128x32/128x64): `components/blackbox_interface/` (Fakih, hardened + `bb_interface_set_led_gpio()` adapter)
    - Orkestrasi utama: `main/main.c`, `main/board_config.h`, `CMakeLists.txt`, `partitions.csv`, `sdkconfig.defaults`
 2. **Catatan Sinkronisasi Upstream:**
    - `UPSTREAM_SYNC.md` (provenance `trialdy/main` SHA `3b734543416dc2e246be2548b594670d9e1427af`, lisensi, dan prosedur sinkronisasi)

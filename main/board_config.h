@@ -7,10 +7,25 @@
 
 /*
  * =========================================================================
- * Physical Hardware Pinout (ALL PINS TBD / UNVERIFIED ON HARDWARE)
+ * SPI Sensor Backend Selection (Single Active Backend)
  * =========================================================================
- * Replace GPIO_NUM_NC ONLY after verifying the physical ESP32-S3 board
- * schematic, Flash/PSRAM variant, and strict 3.3V logic on every module.
+ */
+#define BB_SPI_BACKEND_ADXL345  1
+#define BB_SPI_BACKEND_BMI160   2
+
+#ifndef BB_SPI_SENSOR_BACKEND
+#define BB_SPI_SENSOR_BACKEND   BB_SPI_BACKEND_BMI160
+#endif
+
+/*
+ * =========================================================================
+ * Hardware Profile Selection
+ * =========================================================================
+ * - Default (no macro): Safe unconfigured profile (all GPIOs GPIO_NUM_NC,
+ *   LED disabled, OLED disabled).
+ * - BB_PROFILE_TRIALDY_PROPOSED / BB_BUILD_TEST_ENABLE_ALL:
+ *   Contributor-supplied EasyEDA net-label mapping (UNVERIFIED ON HARDWARE,
+ *   COMPILE/LINK TEST ONLY — DO NOT FLASH).
  *
  * Forbidden ESP32-S3 pins:
  *   0, 3, 45, 46 : boot/strapping
@@ -20,38 +35,47 @@
  *   33..37       : internal Octal PSRAM (if N16R8 / Octal variant)
  */
 
-#ifdef BB_BUILD_TEST_ENABLE_ALL
-/* BUILD-TEST ONLY: non-forbidden ESP32-S3 GPIOs for compile/link verification (DO NOT FLASH) */
+#if defined(BB_PROFILE_TRIALDY_PROPOSED) || defined(BB_BUILD_TEST_ENABLE_ALL)
+/* COMPILE/LINK TEST ONLY — Contributor-supplied Trialdy EasyEDA mapping (DO NOT FLASH) */
 #define BB_SD_SPI_HOST          SPI2_HOST
-#define BB_SD_PIN_MOSI          GPIO_NUM_11  /* BUILD-TEST ONLY */
-#define BB_SD_PIN_MISO          GPIO_NUM_13  /* BUILD-TEST ONLY */
-#define BB_SD_PIN_SCLK          GPIO_NUM_12  /* BUILD-TEST ONLY */
-#define BB_SD_PIN_CS            GPIO_NUM_10  /* BUILD-TEST ONLY */
+#define BB_SD_PIN_MOSI          GPIO_NUM_11  /* SD_MOSI */
+#define BB_SD_PIN_MISO          GPIO_NUM_13  /* SD_MISO */
+#define BB_SD_PIN_SCLK          GPIO_NUM_12  /* SD_SCK  */
+#define BB_SD_PIN_CS            GPIO_NUM_10  /* SD_CS   */
 #define BB_SD_MAX_FREQ_KHZ      10000
 #define BB_SD_MAX_OPEN_FILES    4
 
+#define BB_BMI160_SPI_HOST      SPI3_HOST
+#define BB_BMI160_PIN_MOSI      GPIO_NUM_5   /* BMI_MOSI */
+#define BB_BMI160_PIN_MISO      GPIO_NUM_7   /* BMI_MISO */
+#define BB_BMI160_PIN_SCLK      GPIO_NUM_6   /* BMI_SCK  */
+#define BB_BMI160_PIN_CS        GPIO_NUM_4   /* BMI_CS   */
+#define BB_BMI160_CLK_HZ        2000000
+
 #define BB_ADXL_SPI_HOST        SPI3_HOST
-#define BB_ADXL_PIN_MOSI        GPIO_NUM_38  /* BUILD-TEST ONLY */
-#define BB_ADXL_PIN_MISO        GPIO_NUM_39  /* BUILD-TEST ONLY */
-#define BB_ADXL_PIN_SCLK        GPIO_NUM_40  /* BUILD-TEST ONLY */
-#define BB_ADXL_PIN_CS          GPIO_NUM_41  /* BUILD-TEST ONLY */
+#define BB_ADXL_PIN_MOSI        GPIO_NUM_5   /* Legacy fallback */
+#define BB_ADXL_PIN_MISO        GPIO_NUM_7   /* Legacy fallback */
+#define BB_ADXL_PIN_SCLK        GPIO_NUM_6   /* Legacy fallback */
+#define BB_ADXL_PIN_CS          GPIO_NUM_4   /* Legacy fallback */
 #define BB_ADXL_CLK_HZ          2000000
 
 #define BB_MPU_I2C_PORT         I2C_NUM_0
-#define BB_MPU_PIN_SDA          GPIO_NUM_8   /* BUILD-TEST ONLY */
-#define BB_MPU_PIN_SCL          GPIO_NUM_9   /* BUILD-TEST ONLY */
+#define BB_MPU_PIN_SDA          GPIO_NUM_17  /* MPU_SDA */
+#define BB_MPU_PIN_SCL          GPIO_NUM_18  /* MPU_SCL */
 #define BB_MPU_I2C_ADDR         0x68
 #define BB_MPU_SCL_HZ           400000
 
-#define BB_LED_PIN              GPIO_NUM_2   /* BUILD-TEST ONLY */
+/* GPIO2 is allocated to OLED_SCL; external LED is disabled. */
+#define BB_LED_PIN              GPIO_NUM_NC
 
-#define BB_ENABLE_OLED          1            /* BUILD-TEST ONLY */
+#define BB_ENABLE_OLED          1            /* COMPILE/LINK TEST ONLY */
 #define BB_OLED_I2C_PORT        I2C_NUM_1
-#define BB_OLED_PIN_SDA         GPIO_NUM_17  /* BUILD-TEST ONLY */
-#define BB_OLED_PIN_SCL         GPIO_NUM_18  /* BUILD-TEST ONLY */
-#define BB_OLED_I2C_ADDR        0x3C
+#define BB_OLED_PIN_SDA         GPIO_NUM_1   /* OLED_SDA */
+#define BB_OLED_PIN_SCL         GPIO_NUM_2   /* OLED_SCL */
+#define BB_OLED_I2C_ADDR        0x3C         /* Unconfirmed: requires physical I2C scan */
+#define BB_OLED_HEIGHT          32           /* 0.91-inch 128x32 */
 #else
-/* microSD Card — SPI2_HOST (isolated from ADXL345) */
+/* Default Safe Configuration (ALL PINS GPIO_NUM_NC / UNVERIFIED ON HARDWARE) */
 #define BB_SD_SPI_HOST          SPI2_HOST
 #define BB_SD_PIN_MOSI          GPIO_NUM_NC  /* TBD */
 #define BB_SD_PIN_MISO          GPIO_NUM_NC  /* TBD */
@@ -60,7 +84,13 @@
 #define BB_SD_MAX_FREQ_KHZ      10000        /* Conservative 10 MHz for breadboard */
 #define BB_SD_MAX_OPEN_FILES    4
 
-/* ADXL345 Accelerometer — SPI3_HOST (Mode 3, isolated from microSD) */
+#define BB_BMI160_SPI_HOST      SPI3_HOST
+#define BB_BMI160_PIN_MOSI      GPIO_NUM_NC  /* TBD */
+#define BB_BMI160_PIN_MISO      GPIO_NUM_NC  /* TBD */
+#define BB_BMI160_PIN_SCLK      GPIO_NUM_NC  /* TBD */
+#define BB_BMI160_PIN_CS        GPIO_NUM_NC  /* TBD */
+#define BB_BMI160_CLK_HZ        2000000
+
 #define BB_ADXL_SPI_HOST        SPI3_HOST
 #define BB_ADXL_PIN_MOSI        GPIO_NUM_NC  /* TBD */
 #define BB_ADXL_PIN_MISO        GPIO_NUM_NC  /* TBD */
@@ -68,24 +98,21 @@
 #define BB_ADXL_PIN_CS          GPIO_NUM_NC  /* TBD */
 #define BB_ADXL_CLK_HZ          2000000
 
-/* MPU6050 IMU — I2C_NUM_0 (400 kHz, addr 0x68) */
 #define BB_MPU_I2C_PORT         I2C_NUM_0
 #define BB_MPU_PIN_SDA          GPIO_NUM_NC  /* TBD */
 #define BB_MPU_PIN_SCL          GPIO_NUM_NC  /* TBD */
 #define BB_MPU_I2C_ADDR         0x68
 #define BB_MPU_SCL_HZ           400000
 
-/* Local Status LED (optional external 3.3V LED + resistor) */
-#define BB_LED_PIN              GPIO_NUM_NC  /* TBD */
+#define BB_LED_PIN              GPIO_NUM_NC  /* Disabled (GPIO2 -> OLED_SCL) */
 
-/* Optional SSD1306 OLED — gated OFF until physical module is confirmed.
- * Prefer I2C_NUM_1 to avoid bus contention with 100 Hz MPU6050 on I2C_NUM_0. */
 #define BB_ENABLE_OLED          0
 #define BB_OLED_I2C_PORT        I2C_NUM_1
 #define BB_OLED_PIN_SDA         GPIO_NUM_NC  /* TBD */
 #define BB_OLED_PIN_SCL         GPIO_NUM_NC  /* TBD */
 #define BB_OLED_I2C_ADDR        0x3C
-#endif /* BB_BUILD_TEST_ENABLE_ALL */
+#define BB_OLED_HEIGHT          32
+#endif /* BB_PROFILE_TRIALDY_PROPOSED || BB_BUILD_TEST_ENABLE_ALL */
 
 /* =========================================================================
  * Capture Policy & Static Memory Budgets (2s pre + 2s post MVP default)

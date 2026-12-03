@@ -31,11 +31,11 @@ menu "Black Box Interface Configuration"
     config BB_INTERFACE_LED_GPIO
         int "Status LED GPIO Number (-1 to disable)"
         range -1 48
-        default 2
+        default -1
         help
             GPIO pin for the status LED indicator. Set to -1 (GPIO_NUM_NC) to
-            disable LED output. Default GPIO 2 is an unverified placeholder
-            pending Phase 11 hardware confirmation.
+            disable LED output. Disabled by default because GPIO2 is allocated
+            to OLED_SCL in Trialdy's proposed hardware mapping.
 
     config BB_INTERFACE_UI_TASK_STACK_SIZE
         int "UI Task Stack Size (bytes)"
@@ -111,7 +111,7 @@ menu "Black Box Interface Configuration"
     config BB_INTERFACE_OLED_HEIGHT
         int "SSD1306 vertical resolution (32 or 64)"
         range 32 64
-        default 64
+        default 32
         depends on BB_INTERFACE_OLED_ENABLE
         help
             Vertical resolution in pixels (32 or 64).
