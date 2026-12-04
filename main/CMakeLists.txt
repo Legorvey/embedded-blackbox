@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "main.c"
+    SRCS "main.c" "bb_core_fsm.c"
     INCLUDE_DIRS "."
     REQUIRES
         blackbox_contracts
