@@ -1,0 +1,46 @@
+Phase 15E — Core FSM & Full Five-Owner Integration Build/Test Evidence
+=========================================================================
+Branch: feat/monorepo
+Upstream Sync Baseline: 3b734543416dc2e246be2548b594670d9e1427af (unchanged)
+Hardware Status: UNVERIFIED ON HARDWARE (no flashing performed)
+
+1. Host Unit & Integration Test Suites (MinGW GCC -std=gnu11 -Wall -Wextra -Werror, active assertions)
+---------------------------------------------------------------------------------------------------
+- core_lwrb       (components/blackbox_core/tests/test_lwrb.c)          : PASS (exit 0)
+- core_fsm_unit   (components/blackbox_core/tests/test_core.c)          : PASS (exit 0; incl. 6-axis gyro retention)
+- contracts       (tests/test_contracts_host.c)                         : PASS (exit 0; sizeof(bb_sample_t)==40, 6-axis convert)
+- storage         (tests/test_blackbox_storage_host.c)                  : 13/13 PASS (exit 0; incl. unbounded event ID scan)
+- mpu6050         (tests/test_mpu6050_i2c_host.c)                       : 7/7 PASS (exit 0)
+- bmi160          (tests/test_bmi160_spi_host.c)                        : 12/12 PASS (exit 0)
+- bmi160_e2e      (tests/test_bmi160_e2e_host.c)                        : PASS (exit 0; count=5 + ADXL345 ID=2)
+- interface       (tests/test_blackbox_interface_host.c)                : 12/12 PASS (exit 0)
+- oled            (tests/test_oled_ssd1306_host.c)                      : 7/7 PASS (exit 0)
+- core_fsm_e2e    (tests/test_core_fsm_host.c)                          : PASS (exit 0; 6-axis CSV/CRC32, fallback, drops, token, timeout)
+
+2. Native ESP-IDF v5.4.4 Builds (esp32s3, out-of-tree, 0 project warnings)
+--------------------------------------------------------------------------
+A. Default Safe Profile (BB_PROFILE_TRIALDY_PROPOSED not defined; GPIO_NUM_NC, BB_ENABLE_OLED=0)
+- Build exit code     : 0 (0 project warnings)
+- Binary (.bin)       : 831,488 B (0xcb000; total image 831,368 B; 60% app partition free)
+- Static DIRAM        : 191,787 / 341,760 B (56.12%; .bss 98,128 B, .text 73,543 B, .data 20,116 B)
+- IRAM                : 16,383 / 16,384 B (99.99%)
+- Linked ELF symbols  : core_fsm_task, storage_writer_task, bb_core_fsm_step, bb_interface_start
+- Legacy capture_core_task : ABSENT
+
+B. Proposed Profile (-DBB_PROFILE_TRIALDY_PROPOSED=1, verified 913 matches in compile_commands.json)
+- Build exit code     : 0 (0 project warnings)
+- Binary (.bin)       : 937,232 B (0xe4d10; 55% app partition free)
+- Static DIRAM        : 200,351 / 341,760 B (58.62%; .bss 98,432 B, .text 81,447 B, .data 20,472 B)
+- IRAM                : 16,383 / 16,384 B (99.99%)
+- Linked ELF symbols  : core_fsm_task, bmi_acq_task, mpu_acq_task, storage_writer_task,
+                        bb_storage_get_event_id_state, bb_core_fsm_step, bb_interface_start
+- Legacy capture_core_task : ABSENT
+
+3. Memory Accounting Summary
+----------------------------
+- sizeof(bb_sample_t)          : 32 B -> 40 B (+8 B for gyro_valid + gyro_mdps[3])
+- Core history + event buffers : (401*32+1)+(801*32) = 38,465 B -> (401*40+1)+(801*40) = 48,081 B (+9,616 B)
+- q_samples (depth 32 * 48 B)  : 1,536 B payload (+ FreeRTOS queue overhead)
+- Storage writer staging       : 1024 * 40 B (40,960 B) -> 801 * 40 B (32,040 B) (-8,920 B)
+- Removed s_boot_scan_files    : -2,048 B static BSS
+- Net Proposed Static DIRAM    : 201,255 B (Phase 15D) -> 200,351 B (Phase 15E) (-904 B)
