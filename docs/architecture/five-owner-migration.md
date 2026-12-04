@@ -25,8 +25,8 @@ While the five-member module ownership remains the academic and technical respon
 | `bmi_acq_task` | `bb_bmi160_acq.c` (komponen siap, belum di-spawn) | Abraham (`blackbox_imu_spi`) | 1 | 9 | `3072 B` | `100 Hz` (`10 ms`, nominal `+5 ms` phase) |
 | `mpu_acq_task` | `bb_mpu6050_acq.c` (komponen siap, belum di-spawn) | Dzikra (`blackbox_imu_i2c`) | 1 | 8 | `3072 B` | `100 Hz` (`10 ms`, nominal `0 ms` phase) |
 | `storage_writer_task` | `blackbox_storage_writer.c` (component-owned, Phase 15B) | Aditya (`blackbox_storage`) | 0 | 6 | `8192 B` | Event-driven (`q_write_req`, `portMAX_DELAY`) |
-| `httpd` | `blackbox_interface` | Fakih (`blackbox_interface`) | 0 | 5 | `8192 B` | Socket events (1 KiB reader-lease chunks) |
-| `ui_oled_task` | `blackbox_interface` UI task | Fakih (`blackbox_interface`) | 0 | 2 | `4096 B` | `2 Hz` (`500 ms`, `I2C_NUM_1` 128x32) |
+| `httpd` | `blackbox_interface` (Core 0, Prio 5, Stack 8192 B, reader-lease, Phase 15D) | Fakih (`blackbox_interface`) | 0 | 5 | `8192 B` | Socket events (1 KiB reader-lease chunks) |
+| `ui_oled_task` | `blackbox_interface` (`2 Hz` `xTaskDelayUntil`, 128x32 `I2C_NUM_1`, Phase 15D) | Fakih (`blackbox_interface`) | 0 | 2 | `4096 B` | `2 Hz` (`500 ms`, `I2C_NUM_1` 128x32) |
 
 ---
 
@@ -80,5 +80,5 @@ blackbox_contracts  (header-only: bb_sample_msg_t, bb_write_req_t, bb_write_done
 1. **Phase 15A (Complete):** Preserve inputs, add `blackbox_contracts`, reconcile `main/board_config.h` & `main/main.c`, verify host tests + ESP-IDF v5.4.4 build.
 2. **Phase 15B (Complete):** Encapsulate `storage_writer_task` and write-duration telemetry (`last_write_duration_ms`, `max_write_duration_ms`) in `blackbox_storage` (`blackbox_storage_writer.c`) + host fault-injection tests (`12/12 PASS`) + ESP-IDF v5.4.4 `esp32s3` build (`0` project warnings).
 3. **Phase 15C (Complete):** Implement `mpu_acq_task` (`blackbox_imu_i2c` + bounded `io_timeout_ms <= 10 ms`) and `bmi_acq_task` (`blackbox_imu_spi` + `>= 12 ms` ODR settle + bounded `STATUS` `DRDY` polling), plus shared epoch scheduling helpers (`bb_sched_*`) and deterministic host tests (`7/7` MPU + `12/12` BMI + contracts + E2E PASS); tasks remain unspawned in `main/main.c` until Phase 15E.
-4. **Phase 15D:** Upgrade `ui_oled_task` (`blackbox_interface`, `2 Hz` 128x32 SSD1306 on `I2C_NUM_1`).
+4. **Phase 15D (Complete):** Upgrade `ui_oled_task` (`blackbox_interface`, Core 0, Prio 2, Stack `4096 B`, `2 Hz` via `xTaskDelayUntil()` + overrun guard, 128x32 `512 B` active FB on `I2C_NUM_1`), `httpd` (`Core 0`, Prio 5, `8192 B`), `portMUX_TYPE` status snapshots with `bb_sensor_health_t`, Storage reader-lease `/download`, lightweight industrial dashboard, host tests (`12/12` Interface + `7/7` OLED), and ESP-IDF v5.4.4 `esp32s3` build (`0` warnings); default safe profile keeps `BB_ENABLE_OLED = 0`.
 5. **Phase 15E:** Refactor `main/main.c` to `core_fsm_task` + `q_samples` + trigger fallback + HWM/heap diagnostics, followed by upstream reconciliation and hardware bring-up.
