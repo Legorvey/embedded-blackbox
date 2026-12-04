@@ -26,6 +26,15 @@ extern "C" {
 /** BMI160 CHIP_ID register (0x00) expected value. */
 #define BB_BMI160_CHIP_ID              0xD1U
 
+/** Minimum post-power-up ODR settling delay (>= 1 ODR at 100 Hz) in ms. */
+#define BB_BMI160_ODR_SETTLE_MS         12U
+
+/** Bounded timeout for first accel+gyro data-ready after settling in ms. */
+#define BB_BMI160_FIRST_DRDY_TIMEOUT_MS 50U
+
+/** Polling interval while waiting for BMI160 STATUS data-ready bits in ms. */
+#define BB_BMI160_FIRST_DRDY_POLL_MS    2U
+
 typedef enum {
     BB_BMI160_ACCEL_RANGE_2G  = 0x03,
     BB_BMI160_ACCEL_RANGE_4G  = 0x05,
@@ -95,6 +104,18 @@ esp_err_t bb_bmi160_read_sample(bb_bmi160_sample_t *out_sample);
  * @brief Verify CHIP_ID (0xD1), PMU_STATUS normal mode, and 1 sample read.
  */
 esp_err_t bb_bmi160_self_test(void);
+
+/**
+ * @brief Return true if the BMI160 driver has been initialized successfully.
+ */
+bool bb_bmi160_is_initialized(void);
+
+/**
+ * @brief Wait boundedly until BMI160 STATUS reports both accel and gyro data ready.
+ *
+ * Checks hardware DRDY bits in STATUS (0x1B) without inspecting measurement values.
+ */
+esp_err_t bb_bmi160_wait_data_ready(uint32_t timeout_ms);
 
 #ifdef __cplusplus
 }

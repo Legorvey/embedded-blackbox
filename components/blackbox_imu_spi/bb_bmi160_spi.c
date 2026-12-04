@@ -20,6 +20,7 @@ static const char *TAG = "BB_BMI160_SPI";
 #define BMI160_REG_CHIP_ID      0x00U
 #define BMI160_REG_PMU_STATUS   0x03U
 #define BMI160_REG_GYR_DATA     0x0CU   /* 0x0C..0x17: GYR(6B) + ACC(6B) = 12B */
+#define BMI160_REG_STATUS       0x1BU
 #define BMI160_REG_ACC_CONF     0x40U
 #define BMI160_REG_ACC_RANGE    0x41U
 #define BMI160_REG_GYR_CONF     0x42U
@@ -40,6 +41,9 @@ static const char *TAG = "BB_BMI160_SPI";
 #define BMI160_SPI_READ_BIT     0x80U
 #define BMI160_SPI_WRITE_MASK   0x7FU
 #define BMI160_MAX_XFER_BYTES   16U
+#define BMI160_STATUS_DRDY_ACC  (1U << 7)
+#define BMI160_STATUS_DRDY_GYR  (1U << 6)
+#define BMI160_STATUS_DRDY_BOTH (BMI160_STATUS_DRDY_ACC | BMI160_STATUS_DRDY_GYR)
 
 static spi_device_handle_t s_spi_dev = NULL;
 static spi_host_device_t s_host_id = SPI3_HOST;
@@ -74,6 +78,42 @@ static void delay_ms(uint32_t ms)
 {
     TickType_t ticks = pdMS_TO_TICKS(ms);
     vTaskDelay((ticks > 0U) ? ticks : 1U);
+}
+
+static esp_err_t bmi160_read_regs(uint8_t reg, uint8_t *dst, size_t len);
+
+static esp_err_t bmi160_wait_drdy_internal(uint32_t timeout_ms)
+{
+    uint32_t max_polls = (timeout_ms + BB_BMI160_FIRST_DRDY_POLL_MS - 1U) /
+                         BB_BMI160_FIRST_DRDY_POLL_MS + 1U;
+    int64_t start_us = esp_timer_get_time();
+
+    for (uint32_t i = 0U; i < max_polls; i++) {
+        uint8_t status = 0U;
+        esp_err_t err = bmi160_read_regs(BMI160_REG_STATUS, &status, 1U);
+        if (err != ESP_OK) {
+            return err;
+        }
+        if ((status & BMI160_STATUS_DRDY_BOTH) == BMI160_STATUS_DRDY_BOTH) {
+            return ESP_OK;
+        }
+        if (timeout_ms == 0U) {
+            break;
+        }
+        if (start_us >= 0) {
+            int64_t now_us = esp_timer_get_time();
+            if (now_us >= start_us &&
+                (now_us - start_us) >= ((int64_t)timeout_ms * 1000LL)) {
+                break;
+            }
+        }
+        if ((i + 1U) < max_polls) {
+            delay_ms(BB_BMI160_FIRST_DRDY_POLL_MS);
+        }
+    }
+
+    ESP_LOGE(TAG, "BMI160 first data-ready timeout (%lu ms)", (unsigned long)timeout_ms);
+    return ESP_ERR_TIMEOUT;
 }
 
 static esp_err_t bmi160_read_regs(uint8_t reg, uint8_t *dst, size_t len)
@@ -278,6 +318,12 @@ esp_err_t bb_bmi160_init(const bb_bmi160_config_t *cfg)
         err = ESP_ERR_INVALID_STATE;
     }
 
+    /* 7. Respect >= 12 ms ODR startup settle, then verify bounded first data-ready */
+    if (err == ESP_OK) {
+        delay_ms(BB_BMI160_ODR_SETTLE_MS);
+        err = bmi160_wait_drdy_internal(BB_BMI160_FIRST_DRDY_TIMEOUT_MS);
+    }
+
     if (err != ESP_OK) {
         bmi160_rollback();
         return err;
@@ -366,4 +412,17 @@ esp_err_t bb_bmi160_self_test(void)
 
     bb_bmi160_sample_t sample;
     return bb_bmi160_read_sample(&sample);
+}
+
+bool bb_bmi160_is_initialized(void)
+{
+    return s_initialized;
+}
+
+esp_err_t bb_bmi160_wait_data_ready(uint32_t timeout_ms)
+{
+    if (!s_initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    return bmi160_wait_drdy_internal(timeout_ms);
 }
