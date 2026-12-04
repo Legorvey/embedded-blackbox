@@ -51,15 +51,14 @@ typedef enum {
  * - Sent by value from `mpu_acq_task` and `bmi_acq_task` using non-blocking
  *   `xQueueSend(q_samples, &msg, 0)`. On queue full, producer drops the sample
  *   and increments its `queue_drops` counter.
- * - `acq_timestamp_us` is informational producer acquisition time only.
- *   `core_fsm_task` (Core 1, Prio 10) is the single monotonic clock authority and
- *   stamps `esp_timer_get_time()` at ingestion before calling `bb_ingest()`.
+ * - `acq_timestamp_us` is informational producer acquisition time only (queue-only
+ *   lifetime). `core_fsm_task` (Core 1, Prio 10) is the single monotonic clock
+ *   authority and stamps `esp_timer_get_time()` at ingestion before calling `bb_ingest()`.
  * - Invalid samples (`valid == 0` or `BB_SAMPLE_FLAG_READ_ERR`) never trigger
  *   an event in `blackbox_core`.
- * - Preserves 6-axis motion data (`accel_mg` + `gyro_mdps`). Note that canonical
- *   `bb_sample_t` in `blackbox_core.h` currently retains `accel_mg[3]` only;
- *   extending `bb_sample_t` or side-channeling gyro is deferred until upstream
- *   reconciliation.
+ * - Preserves 6-axis motion data (`accel_mg` + `gyro_mdps`) end-to-end through
+ *   `bb_sample_t` (`gyro_valid` + `gyro_mdps[3]`), LwRB, frozen event buffer,
+ *   and `blackbox_storage` CSV.
  */
 typedef struct {
     bb_core_sensor_id_t core_sensor;   /**< BB_SENSOR_0 (I2C) or BB_SENSOR_1 (SPI) */
