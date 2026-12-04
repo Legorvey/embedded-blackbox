@@ -113,6 +113,36 @@ int main(void)
     assert(bmi_cfg.epoch.valid == 1U);
     assert(bmi_cfg.phase_offset_ms == 5U);
 
+    /* 5b. Verify shared epoch tick conversion, phase alignment, and overrun resync */
+    uint32_t ticks = 0U;
+    assert(bb_sched_ms_to_ticks(10U, 1000U, &ticks) && ticks == 10U);
+    assert(bb_sched_ms_to_ticks(5U, 1000U, &ticks) && ticks == 5U);
+    assert(bb_sched_ms_to_ticks(0U, 1000U, &ticks) && ticks == 0U);
+    assert(!bb_sched_ms_to_ticks(5U, 100U, &ticks)); /* 5 ms not exact at 100 Hz */
+    assert(!bb_sched_ms_to_ticks(10U, 0U, &ticks));
+
+    /* Shared epoch = 1000, MPU phase = 0, BMI phase = 5, period = 10 */
+    assert(bb_sched_compute_first_wake(1000U, 0U, 10U, 1000U) == 1010U);
+    assert(bb_sched_compute_first_wake(1000U, 5U, 10U, 1000U) == 1005U);
+    assert(bb_sched_compute_first_wake(1000U, 5U, 10U, 1002U) == 1005U);
+    assert(bb_sched_compute_first_wake(1000U, 5U, 10U, 1012U) == 1015U);
+    /* Tick wrap-around across UINT32_MAX */
+    assert(bb_sched_compute_first_wake(0xFFFFFFFCU, 5U, 10U, 0xFFFFFFFCU) == 1U);
+
+    /* Overrun resync: on-time vs 1-period vs multi-period overrun */
+    uint32_t lw = 1005U;
+    uint32_t missed = 99U;
+    assert(!bb_sched_advance_on_overrun(&lw, 10U, 1014U, &missed) && missed == 0U && lw == 1005U);
+    assert(bb_sched_advance_on_overrun(&lw, 10U, 1015U, &missed) && missed == 1U && lw == 1015U);
+    assert(bb_sched_advance_on_overrun(&lw, 10U, 1047U, &missed) && missed == 3U && lw == 1045U);
+
+    bb_imu_acq_stats_t acq_stats;
+    memset(&acq_stats, 0, sizeof(acq_stats));
+    acq_stats.read_attempts = 10ULL;
+    acq_stats.read_ok = 9ULL;
+    acq_stats.missed_deadlines = 1U;
+    assert(acq_stats.read_attempts == 10ULL && acq_stats.missed_deadlines == 1U);
+
     /* 6. Verify Storage writer request conversion, sensor IDs, timing, and fault handling */
     bb_sample_t core_samples[3] = {
         { BB_SENSOR_0, 1U, 190000ULL, { 10, -20, 1000 } },

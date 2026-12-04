@@ -18,6 +18,7 @@ typedef enum {
 
 #define GPIO_IS_VALID_OUTPUT_GPIO(gpio_num) \
     ((gpio_num) >= 0 && (gpio_num) <= 48 && !((gpio_num) >= 22 && (gpio_num) <= 25))
+#define GPIO_IS_VALID_GPIO(gpio_num) GPIO_IS_VALID_OUTPUT_GPIO(gpio_num)
 
 esp_err_t gpio_reset_pin(gpio_num_t gpio_num);
 esp_err_t gpio_set_direction(gpio_num_t gpio_num, gpio_mode_t mode);
