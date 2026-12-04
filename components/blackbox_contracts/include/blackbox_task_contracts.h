@@ -13,6 +13,7 @@
 #define BLACKBOX_TASK_CONTRACTS_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifndef BLACKBOX_CONTRACTS_H
@@ -53,12 +54,88 @@ typedef struct {
 
 /** Telemetry counters maintained by an IMU acquisition task. */
 typedef struct {
-    uint64_t samples_sent;              /**< Samples successfully pushed to q_samples */
+    uint64_t read_attempts;             /**< Total periodic sensor read attempts */
+    uint64_t read_ok;                   /**< Successful sensor reads */
+    uint64_t samples_sent;              /**< Messages successfully pushed to q_samples */
     uint32_t queue_drops;               /**< Non-blocking q_samples full drops */
     uint32_t read_errors;               /**< Bounded peripheral read failures */
     uint32_t max_read_us;               /**< Observed max peripheral read duration (us) */
+    uint32_t missed_deadlines;          /**< Periodic schedule overruns resynchronized */
     uint32_t stack_hwm_bytes;           /**< Minimum free stack high-water mark (bytes) */
 } bb_imu_acq_stats_t;
+
+/**
+ * @brief Convert milliseconds to exact FreeRTOS ticks when divisible by tick period.
+ *
+ * Returns false if tick_rate_hz == 0, out_ticks == NULL, ms cannot be represented
+ * exactly at tick_rate_hz (e.g. 5 ms at 100 Hz), or result exceeds UINT32_MAX.
+ */
+static inline bool bb_sched_ms_to_ticks(uint32_t ms, uint32_t tick_rate_hz, uint32_t *out_ticks)
+{
+    if (out_ticks == NULL || tick_rate_hz == 0U) {
+        return false;
+    }
+    uint64_t num = (uint64_t)ms * (uint64_t)tick_rate_hz;
+    if ((num % 1000ULL) != 0ULL) {
+        return false;
+    }
+    uint64_t ticks = num / 1000ULL;
+    if (ticks > (uint64_t)UINT32_MAX) {
+        return false;
+    }
+    *out_ticks = (uint32_t)ticks;
+    return true;
+}
+
+/**
+ * @brief Compute the first future phase-aligned wake tick on the shared epoch grid
+ *        `epoch_ticks + phase_ticks + k * period_ticks` (k >= 0).
+ */
+static inline uint32_t bb_sched_compute_first_wake(uint32_t epoch_ticks,
+                                                   uint32_t phase_ticks,
+                                                   uint32_t period_ticks,
+                                                   uint32_t now_ticks)
+{
+    uint32_t base = epoch_ticks + phase_ticks;
+    int32_t elapsed = (int32_t)(now_ticks - base);
+    if (elapsed < 0 || period_ticks == 0U) {
+        return base;
+    }
+    uint32_t k = ((uint32_t)elapsed / period_ticks) + 1U;
+    return base + (k * period_ticks);
+}
+
+/**
+ * @brief Advance `*io_last_wake` past any missed periods on overrun so
+ *        `xTaskDelayUntil` resynchronizes to the next future epoch-aligned slot
+ *        without rapid catch-up/spin loops.
+ */
+static inline bool bb_sched_advance_on_overrun(uint32_t *io_last_wake,
+                                               uint32_t period_ticks,
+                                               uint32_t now_ticks,
+                                               uint32_t *out_missed)
+{
+    if (io_last_wake == NULL || period_ticks == 0U) {
+        if (out_missed != NULL) {
+            *out_missed = 0U;
+        }
+        return false;
+    }
+    uint32_t next_wake = *io_last_wake + period_ticks;
+    int32_t behind = (int32_t)(now_ticks - next_wake);
+    if (behind < 0) {
+        if (out_missed != NULL) {
+            *out_missed = 0U;
+        }
+        return false;
+    }
+    uint32_t skipped = ((uint32_t)behind / period_ticks) + 1U;
+    *io_last_wake += skipped * period_ticks;
+    if (out_missed != NULL) {
+        *out_missed = skipped;
+    }
+    return true;
+}
 
 /** Configuration passed from main to `storage_writer_task`. */
 typedef struct {
