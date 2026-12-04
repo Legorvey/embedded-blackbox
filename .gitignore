@@ -50,6 +50,7 @@ venv/
 /blackbox_imu/
 /blackbox_imu_sensors/
 /blackbox_interface/
+/source_refs/trialdy_phase15_inputs/
 
 # Local-only integration workbenches (unauthorized for public commit)
 /imu_integration_workbench/
