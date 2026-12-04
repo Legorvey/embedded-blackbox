@@ -33,6 +33,9 @@ extern "C" {
 /** Bounded static framebuffer size in bytes (128 * 64 / 8 = 1024 B). */
 #define BB_OLED_FB_MAX_BYTES        1024U
 
+/** Active framebuffer size in bytes for 128x32 panels (128 * 32 / 8 = 512 B). */
+#define BB_OLED_FB_32_BYTES         512U
+
 /** Minimum supported I2C clock frequency in Hz. */
 #define BB_OLED_I2C_MIN_CLOCK_HZ    10000U
 
@@ -53,6 +56,9 @@ extern "C" {
 /** Bounded per-transaction I2C timeout in milliseconds. */
 #define BB_OLED_I2C_TIMEOUT_MS      50
 
+/** Maximum permitted OLED I2C transaction timeout in milliseconds. */
+#define BB_OLED_I2C_MAX_TIMEOUT_MS  1000U
+
 typedef enum {
     BB_OLED_HEIGHT_32 = 32,
     BB_OLED_HEIGHT_64 = 64
@@ -69,6 +75,7 @@ typedef struct {
     uint32_t scl_speed_hz;                 /**< 10000..400000 Hz */
     bb_oled_height_t height;               /**< BB_OLED_HEIGHT_32 or BB_OLED_HEIGHT_64 */
     bool flip_display;                     /**< true rotates display 180 degrees */
+    uint32_t i2c_timeout_ms;               /**< Bounded per-tx timeout (0 = default 50 ms) */
 } bb_oled_ssd1306_config_t;
 
 #define BB_OLED_SSD1306_CONFIG_DEFAULT() { \
@@ -81,7 +88,8 @@ typedef struct {
     .i2c_addr = BB_OLED_I2C_ADDR_PRIMARY,  \
     .scl_speed_hz = BB_OLED_I2C_MAX_CLOCK_HZ, \
     .height = BB_OLED_HEIGHT_64,           \
-    .flip_display = false                  \
+    .flip_display = false,                 \
+    .i2c_timeout_ms = BB_OLED_I2C_TIMEOUT_MS \
 }
 
 /**
@@ -100,6 +108,11 @@ esp_err_t bb_oled_ssd1306_deinit(void);
  * @brief Return true if the OLED driver is enabled and initialized.
  */
 bool bb_oled_ssd1306_is_ready(void);
+
+/**
+ * @brief Return active framebuffer size in bytes (512 for 128x32, 1024 for 128x64, 0 if not ready).
+ */
+size_t bb_oled_ssd1306_get_active_fb_bytes(void);
 
 /**
  * @brief Clear the internal bounded framebuffer and mark active pages dirty.

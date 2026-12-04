@@ -25,6 +25,7 @@ static i2c_master_dev_handle_t s_dev_handle = NULL;
 static bool s_bus_owned = false;
 static bool s_initialized = false;
 static uint8_t s_active_pages = BB_OLED_MAX_PAGES;
+static int s_i2c_timeout_ms = BB_OLED_I2C_TIMEOUT_MS;
 
 static uint8_t s_fb[BB_OLED_FB_MAX_BYTES];
 static uint8_t s_dirty_pages = 0U;
@@ -121,7 +122,7 @@ static esp_err_t ssd1306_send_cmds(const uint8_t *cmds, size_t count)
 
     packet[0] = SSD1306_CTRL_CMD;
     memcpy(&packet[1], cmds, count);
-    return i2c_master_transmit(s_dev_handle, packet, 1U + count, BB_OLED_I2C_TIMEOUT_MS);
+    return i2c_master_transmit(s_dev_handle, packet, 1U + count, s_i2c_timeout_ms);
 }
 
 static void ssd1306_rollback_init(void)
@@ -187,6 +188,10 @@ esp_err_t bb_oled_ssd1306_init(const bb_oled_ssd1306_config_t *cfg)
         ESP_LOGE(TAG, "SSD1306 I2C clock out of range: %lu Hz", (unsigned long)cfg->scl_speed_hz);
         return ESP_ERR_INVALID_ARG;
     }
+    if (cfg->i2c_timeout_ms > BB_OLED_I2C_MAX_TIMEOUT_MS) {
+        ESP_LOGE(TAG, "SSD1306 I2C timeout out of range: %lu ms", (unsigned long)cfg->i2c_timeout_ms);
+        return ESP_ERR_INVALID_ARG;
+    }
 
     if (cfg->manage_i2c_bus) {
         if (!is_valid_i2c_port(cfg->i2c_port)) {
@@ -209,6 +214,9 @@ esp_err_t bb_oled_ssd1306_init(const bb_oled_ssd1306_config_t *cfg)
     s_bus_handle = NULL;
     s_dev_handle = NULL;
     s_active_pages = (uint8_t)((unsigned int)cfg->height / 8U);
+    s_i2c_timeout_ms = (cfg->i2c_timeout_ms == 0U)
+                           ? BB_OLED_I2C_TIMEOUT_MS
+                           : (int)cfg->i2c_timeout_ms;
 
     if (cfg->manage_i2c_bus) {
         i2c_master_bus_config_t bus_cfg;
@@ -338,6 +346,11 @@ bool bb_oled_ssd1306_is_ready(void)
     return s_initialized;
 }
 
+size_t bb_oled_ssd1306_get_active_fb_bytes(void)
+{
+    return s_initialized ? ((size_t)s_active_pages * BB_OLED_WIDTH) : 0U;
+}
+
 void bb_oled_ssd1306_clear(void)
 {
     memset(s_fb, 0, (size_t)s_active_pages * BB_OLED_WIDTH);
@@ -392,7 +405,7 @@ esp_err_t bb_oled_ssd1306_flush(void)
 
             tx_buf[0] = SSD1306_CTRL_DATA;
             memcpy(&tx_buf[1], &s_fb[(size_t)page * BB_OLED_WIDTH + col], BB_OLED_FLUSH_CHUNK_BYTES);
-            err = i2c_master_transmit(s_dev_handle, tx_buf, sizeof(tx_buf), BB_OLED_I2C_TIMEOUT_MS);
+            err = i2c_master_transmit(s_dev_handle, tx_buf, sizeof(tx_buf), s_i2c_timeout_ms);
             if (err != ESP_OK) {
                 return err;
             }
