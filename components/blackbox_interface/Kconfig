@@ -55,7 +55,7 @@ menu "Black Box Interface Configuration"
     config BB_INTERFACE_UI_TASK_PERIOD_MS
         int "UI Task Update Period (ms)"
         range 100 10000
-        default 1000
+        default 500
         help
             Refresh period in milliseconds for LED blink and OLED/log status update.
 
@@ -89,7 +89,7 @@ menu "Black Box Interface Configuration"
     config BB_INTERFACE_HTTPD_STACK_SIZE
         int "HTTP server task stack size (bytes)"
         range 4096 16384
-        default 6144
+        default 8192
         help
             Stack size in bytes for the esp_http_server task (accommodates chunk buffer and VFS I/O).
 

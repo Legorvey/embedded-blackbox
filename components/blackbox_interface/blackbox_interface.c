@@ -18,8 +18,6 @@
 #include <string.h>
 
 #ifndef BB_INTERFACE_HOST_TEST
-#include <sys/stat.h>
-#include <unistd.h>
 #include "sdkconfig.h"
 #endif
 
@@ -30,6 +28,7 @@
 #include "esp_netif.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "driver/gpio.h"
 
 static const char *TAG = "BB_INTERFACE";
@@ -87,7 +86,7 @@ void bb_interface_set_led_gpio(gpio_num_t gpio_num)
 #ifdef CONFIG_BB_INTERFACE_UI_TASK_PERIOD_MS
 #define BB_UI_TASK_PERIOD_MS        CONFIG_BB_INTERFACE_UI_TASK_PERIOD_MS
 #else
-#define BB_UI_TASK_PERIOD_MS        1000
+#define BB_UI_TASK_PERIOD_MS        500
 #endif
 
 #ifdef CONFIG_BB_INTERFACE_MAX_LIST_EVENTS
@@ -105,15 +104,21 @@ void bb_interface_set_led_gpio(gpio_num_t gpio_num)
 #ifdef CONFIG_BB_INTERFACE_HTTPD_STACK_SIZE
 #define BB_HTTPD_STACK_SIZE         ((size_t)CONFIG_BB_INTERFACE_HTTPD_STACK_SIZE)
 #else
-#define BB_HTTPD_STACK_SIZE         6144U
+#define BB_HTTPD_STACK_SIZE         8192U
 #endif
 
 #define BB_QUERY_BUF_SIZE           65U
 #define BB_UI_STOP_POLL_MS          10U
-#define BB_UI_STOP_MAX_ITERS        50U
+#define BB_UI_STOP_MAX_ITERS        120U
 #define BB_DRAIN_POLL_MS            10U
 #define BB_DOWNLOAD_DRAIN_TIMEOUT_MS 500U
 #define BB_MAX_CONCURRENT_DL_HARD_CAP 3U
+#define BB_UI_STACK_MIN_BYTES       2048U
+#define BB_UI_STACK_MAX_BYTES       16384U
+#define BB_UI_PERIOD_MIN_MS         100U
+#define BB_UI_PERIOD_MAX_MS         10000U
+#define BB_HTTPD_STACK_MIN_BYTES    4096U
+#define BB_HTTPD_STACK_MAX_BYTES    16384U
 
 /* Variabel internal terenkapsulasi & spinlock FreeRTOS */
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
@@ -140,6 +145,19 @@ static char s_storage_mount_point[BB_STORAGE_MAX_MOUNT_PATH_LEN + 1U] = "/sdcard
 static bool s_oled_configured_enabled = false;
 static bool s_oled_available = false;
 
+static bb_ui_oled_task_config_t s_ui_task_cfg = {
+    .core_id = 0,
+    .priority = BB_UI_TASK_PRIORITY,
+    .stack_bytes = BB_UI_TASK_STACK_SIZE,
+    .period_ms = BB_UI_TASK_PERIOD_MS,
+    .i2c_timeout_ms = BB_OLED_I2C_TIMEOUT_MS,
+    .enabled = false
+};
+static bb_ui_oled_stats_t s_ui_stats = {0};
+static int32_t s_httpd_core_id = 0;
+static uint32_t s_httpd_priority = 5U;
+static uint32_t s_httpd_stack_bytes = (uint32_t)BB_HTTPD_STACK_SIZE;
+
 static bb_interface_status_t s_status = {
     .state = BB_STATE_BOOT,
     .imu_i2c_ok = false,
@@ -147,44 +165,33 @@ static bb_interface_status_t s_status = {
     .sd_ok = false,
     .event_count = 0,
     .ap_active = false,
-    .connected_clients = 0
+    .connected_clients = 0,
+    .status_valid = false,
+    .sensor_health_explicit = false,
+    .imu_i2c_health = BB_SENSOR_HEALTH_UNAVAILABLE,
+    .imu_spi_health = BB_SENSOR_HEALTH_UNAVAILABLE
 };
 
 /* =========================================================================
- * Host-Test File I/O Abstraction (real stdio on target & host by default)
+ * Host-Test Storage Reader-Lease Abstraction (real blackbox_storage on target)
  * ========================================================================= */
 #ifdef BB_INTERFACE_HOST_TEST
-FILE *bb_iface_mock_fopen(const char *path, const char *mode);
-int bb_iface_mock_is_regular(FILE *fp, bool *out_regular);
-size_t bb_iface_mock_fread(void *ptr, size_t size, size_t nmemb, FILE *fp);
-int bb_iface_mock_ferror(FILE *fp);
-int bb_iface_mock_fclose(FILE *fp);
+esp_err_t bb_iface_mock_open_completed_event(const char *filename,
+                                             bb_storage_event_reader_t **out_reader,
+                                             uint64_t *out_file_size);
+esp_err_t bb_iface_mock_read_event_chunk(bb_storage_event_reader_t *reader,
+                                         void *out_buf,
+                                         size_t buf_size,
+                                         size_t *out_bytes_read);
+esp_err_t bb_iface_mock_close_event_reader(bb_storage_event_reader_t *reader);
 
-#define iface_fopen(p, m)         bb_iface_mock_fopen((p), (m))
-#define iface_is_regular(fp, out) bb_iface_mock_is_regular((fp), (out))
-#define iface_fread(p, s, n, fp)  bb_iface_mock_fread((p), (s), (n), (fp))
-#define iface_ferror(fp)          bb_iface_mock_ferror((fp))
-#define iface_fclose(fp)          bb_iface_mock_fclose((fp))
+#define iface_open_event(fn, rdr, sz)    bb_iface_mock_open_completed_event((fn), (rdr), (sz))
+#define iface_read_chunk(rdr, buf, n, rd) bb_iface_mock_read_event_chunk((rdr), (buf), (n), (rd))
+#define iface_close_reader(rdr)          bb_iface_mock_close_event_reader((rdr))
 #else
-static int target_is_regular_file(FILE *fp, bool *out_regular)
-{
-    struct stat st;
-    if (fp == NULL || out_regular == NULL) {
-        return -1;
-    }
-    int fd = fileno(fp);
-    if (fd < 0 || fstat(fd, &st) != 0) {
-        return -1;
-    }
-    *out_regular = S_ISREG(st.st_mode);
-    return 0;
-}
-
-#define iface_fopen(p, m)         fopen((p), (m))
-#define iface_is_regular(fp, out) target_is_regular_file((fp), (out))
-#define iface_fread(p, s, n, fp)  fread((p), (s), (n), (fp))
-#define iface_ferror(fp)          ferror((fp))
-#define iface_fclose(fp)          fclose((fp))
+#define iface_open_event(fn, rdr, sz)    bb_storage_open_completed_event((fn), (rdr), (sz))
+#define iface_read_chunk(rdr, buf, n, rd) bb_storage_read_event_chunk((rdr), (buf), (n), (rd))
+#define iface_close_reader(rdr)          bb_storage_close_event_reader((rdr))
 #endif
 
 /* =========================================================================
@@ -214,6 +221,57 @@ static const char *state_to_badge_class(bb_sys_state_t st)
         case BB_STATE_RECORDING: return "rec";
         case BB_STATE_FAULT:     return "err";
         default:                 return "err";
+    }
+}
+
+static bool is_valid_sensor_health(bb_sensor_health_t h)
+{
+    return (h >= BB_SENSOR_HEALTH_UNAVAILABLE && h <= BB_SENSOR_HEALTH_FAULT);
+}
+
+static bb_sensor_health_t effective_sensor_health(const bb_interface_status_t *snap, bool is_i2c)
+{
+    if (!snap->status_valid) {
+        return BB_SENSOR_HEALTH_UNAVAILABLE;
+    }
+    if (snap->sensor_health_explicit) {
+        bb_sensor_health_t h = is_i2c ? snap->imu_i2c_health : snap->imu_spi_health;
+        return is_valid_sensor_health(h) ? h : BB_SENSOR_HEALTH_UNAVAILABLE;
+    }
+    bool ok = is_i2c ? snap->imu_i2c_ok : snap->imu_spi_ok;
+    return ok ? BB_SENSOR_HEALTH_OK : BB_SENSOR_HEALTH_UNAVAILABLE;
+}
+
+static const char *sensor_health_to_str(bb_sensor_health_t h)
+{
+    switch (h) {
+        case BB_SENSOR_HEALTH_UNAVAILABLE: return "UNAVAILABLE";
+        case BB_SENSOR_HEALTH_INIT_ONLY:   return "INIT ONLY";
+        case BB_SENSOR_HEALTH_OK:          return "OK";
+        case BB_SENSOR_HEALTH_FAULT:       return "FAULT";
+        default:                           return "UNAVAILABLE";
+    }
+}
+
+static const char *sensor_health_to_oled(bb_sensor_health_t h)
+{
+    switch (h) {
+        case BB_SENSOR_HEALTH_UNAVAILABLE: return "--";
+        case BB_SENSOR_HEALTH_INIT_ONLY:   return "IN";
+        case BB_SENSOR_HEALTH_OK:          return "OK";
+        case BB_SENSOR_HEALTH_FAULT:       return "ER";
+        default:                           return "--";
+    }
+}
+
+static const char *sensor_health_to_badge_class(bb_sensor_health_t h)
+{
+    switch (h) {
+        case BB_SENSOR_HEALTH_UNAVAILABLE: return "unk";
+        case BB_SENSOR_HEALTH_INIT_ONLY:   return "warn";
+        case BB_SENSOR_HEALTH_OK:          return "ok";
+        case BB_SENSOR_HEALTH_FAULT:       return "err";
+        default:                           return "unk";
     }
 }
 
@@ -334,6 +392,10 @@ static void reset_status_defaults(void)
     s_status.event_count = 0;
     s_status.ap_active = false;
     s_status.connected_clients = 0;
+    s_status.status_valid = false;
+    s_status.sensor_health_explicit = false;
+    s_status.imu_i2c_health = BB_SENSOR_HEALTH_UNAVAILABLE;
+    s_status.imu_spi_health = BB_SENSOR_HEALTH_UNAVAILABLE;
     taskEXIT_CRITICAL(&s_lock);
 }
 
@@ -610,66 +672,110 @@ static esp_err_t root_get_handler(httpd_req_t *req)
 
     char line[640];
     const char *oled_str = oled_ready ? "READY" : (s_oled_configured_enabled ? "UNAVAILABLE" : "DISABLED");
+    const char *oled_cls = oled_ready ? "ok" : (s_oled_configured_enabled ? "warn" : "unk");
+    const char *sys_cls = snap.status_valid ? state_to_badge_class(snap.state) : "unk";
+    const char *sys_str = snap.status_valid ? state_to_str(snap.state) : "UNAVAILABLE";
+    bb_sensor_health_t i2c_h = effective_sensor_health(&snap, true);
+    bb_sensor_health_t spi_h = effective_sensor_health(&snap, false);
+
+    char evt_str[24];
+    if (snap.status_valid) {
+        (void)snprintf(evt_str, sizeof(evt_str), "%lu", (unsigned long)snap.event_count);
+    } else {
+        (void)snprintf(evt_str, sizeof(evt_str), "Unavailable");
+    }
+
+    char cap_str[48];
+    if (have_stats && st_stats.total_bytes > 0ULL) {
+        unsigned long free_mb = (unsigned long)(st_stats.free_bytes / (1024ULL * 1024ULL));
+        unsigned long total_mb = (unsigned long)(st_stats.total_bytes / (1024ULL * 1024ULL));
+        (void)snprintf(cap_str, sizeof(cap_str), "%lu MiB free / %lu MiB total", free_mb, total_mb);
+    } else {
+        (void)snprintf(cap_str, sizeof(cap_str), "Unavailable");
+    }
+
+    char dur_str[48];
+    if (!have_stats) {
+        (void)snprintf(dur_str, sizeof(dur_str), "Unavailable");
+    } else if (st_stats.events_written == 0U && st_stats.write_failures == 0U) {
+        (void)snprintf(dur_str, sizeof(dur_str), "No writes yet");
+    } else {
+        (void)snprintf(dur_str, sizeof(dur_str), "Last: %lu ms / Max: %lu ms",
+                       (unsigned long)st_stats.last_write_duration_ms,
+                       (unsigned long)st_stats.max_write_duration_ms);
+    }
 
     err = send_chunk_str(
         req,
         "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<meta http-equiv='refresh' content='15'>"
         "<title>ESP32-S3 Black Box</title>"
         "<style>"
-        "body{font-family:system-ui,sans-serif;margin:16px;background:#0f172a;color:#e2e8f0;}"
-        ".card{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:12px;margin-bottom:12px;}"
-        ".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;}"
-        ".b{display:inline-block;padding:2px 8px;border-radius:4px;font-weight:600;font-size:12px;}"
-        ".ok{background:#14532d;color:#bbf7d0;}.warn{background:#78350f;color:#fde68a;}"
-        ".rec{background:#1e3a8a;color:#bfdbfe;}.err{background:#7f1d1d;color:#fecaca;}"
-        "table{width:100%;border-collapse:collapse;}th,td{padding:8px;border-bottom:1px solid #334155;text-align:left;}"
-        "a.btn{display:inline-block;padding:6px 12px;background:#0284c7;color:#fff;text-decoration:none;border-radius:4px;}"
-        ".muted{color:#94a3b8;font-size:13px;}"
-        "</style></head><body>"
-        "<h2>ESP32-S3 Embedded Event Black Box</h2>"
-        "<p class='muted'>Local SoftAP Diagnostic Dashboard (Core orchestration pending)</p>");
+        "*{box-sizing:border-box}"
+        "body{font-family:system-ui,-apple-system,sans-serif;margin:0;padding:16px;background:#111317;color:#e6edf3;line-height:1.45}"
+        ".wrap{max-width:880px;margin:0 auto}"
+        "header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #2a313c}"
+        "h1{font-size:1.25rem;margin:0;color:#f3f4f6}h2{font-size:1rem;margin:0 0 10px 0;color:#e6edf3}"
+        ".sub{margin:4px 0 0 0;color:#9ca3af;font-size:0.875rem}"
+        ".card{background:#181c22;border:1px solid #2a313c;border-radius:6px;padding:14px;margin-bottom:14px}"
+        ".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}"
+        ".kv{background:#12151a;border:1px solid #252b34;border-radius:4px;padding:8px 10px}"
+        ".k{display:block;font-size:0.75rem;color:#9ca3af;margin-bottom:4px}"
+        ".v{font-size:0.95rem;font-weight:600;color:#f3f4f6}"
+        ".b{display:inline-block;padding:2px 8px;border-radius:4px;font-weight:600;font-size:0.75rem}"
+        ".ok{background:#14532d;color:#bbf7d0}.warn{background:#78350f;color:#fde68a}"
+        ".rec{background:#164e63;color:#a5f3fc}.err{background:#7f1d1d;color:#fecaca}.unk{background:#262b34;color:#cbd5e1}"
+        "table{width:100%;border-collapse:collapse}th,td{padding:10px 8px;border-bottom:1px solid #2a313c;text-align:left}"
+        "th{font-size:0.8rem;color:#9ca3af}"
+        "a.btn,a.btn-sec{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:4px;text-decoration:none;font-weight:600;font-size:0.875rem;cursor:pointer}"
+        "a.btn{background:#0e7490;color:#ffffff}a.btn:hover{background:#0891b2}"
+        "a.btn-sec{background:#222730;color:#e6edf3;border:1px solid #374151}a.btn-sec:hover{background:#2d3440}"
+        "a:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}"
+        ".muted{color:#9ca3af;font-size:0.875rem}"
+        "</style></head><body><div class='wrap'>"
+        "<header><div><h1>ESP32-S3 Event Black Box</h1>"
+        "<p class='sub'>Local SoftAP Diagnostic Portal (auto-refresh 15s)</p></div>"
+        "<a class='btn-sec' href='/'>Refresh</a></header><main>");
     if (err != ESP_OK) {
         return err;
     }
 
     err = send_chunk_fmt(
         req, line, sizeof(line),
-        "<div class='card'><div class='grid'>"
-        "<div><b>System:</b> <span class='b %s'>%s</span></div>"
-        "<div><b>MPU6050 I2C:</b> <span class='b %s'>%s</span></div>"
-        "<div><b>BMI160 SPI:</b> <span class='b %s'>%s</span></div>"
-        "<div><b>Storage:</b> <span class='b %s'>%s</span></div>"
-        "<div><b>Core Events:</b> %lu</div>"
-        "<div><b>SoftAP:</b> %s (%u clients)</div>"
-        "<div><b>OLED:</b> %s</div>"
-        "<div><b>Active Downloads:</b> %lu</div>"
-        "</div>",
-        state_to_badge_class(snap.state), state_to_str(snap.state),
-        snap.imu_i2c_ok ? "ok" : "err", snap.imu_i2c_ok ? "OK" : "ERR/UNVERIFIED",
-        snap.imu_spi_ok ? "ok" : "err", snap.imu_spi_ok ? "OK" : "ERR/UNVERIFIED",
+        "<section class='card'><h2>System Telemetry</h2><div class='grid'>"
+        "<div class='kv'><span class='k'>System State</span><span class='b %s'>%s</span></div>"
+        "<div class='kv'><span class='k'>MPU6050 I2C</span><span class='b %s'>%s</span></div>"
+        "<div class='kv'><span class='k'>BMI160 SPI</span><span class='b %s'>%s</span></div>"
+        "<div class='kv'><span class='k'>microSD Storage</span><span class='b %s'>%s</span></div>"
+        "<div class='kv'><span class='k'>SoftAP</span><span class='v'>%s (%u clients)</span></div>",
+        sys_cls, sys_str,
+        sensor_health_to_badge_class(i2c_h), sensor_health_to_str(i2c_h),
+        sensor_health_to_badge_class(spi_h), sensor_health_to_str(spi_h),
         list_view.mounted ? "ok" : "err", bb_storage_status_to_str(st_status),
-        (unsigned long)snap.event_count,
-        snap.ap_active ? "ACTIVE" : "INACTIVE", (unsigned int)snap.connected_clients,
-        oled_str,
+        snap.ap_active ? "ACTIVE" : "INACTIVE", (unsigned int)snap.connected_clients);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    err = send_chunk_fmt(
+        req, line, sizeof(line),
+        "<div class='kv'><span class='k'>OLED Display</span><span class='b %s'>%s</span></div>"
+        "<div class='kv'><span class='k'>Completed Events</span><span class='v'>%s</span></div>"
+        "<div class='kv'><span class='k'>SD Capacity</span><span class='v'>%s</span></div>"
+        "<div class='kv'><span class='k'>Write Duration</span><span class='v'>%s</span></div>"
+        "<div class='kv'><span class='k'>Active Downloads</span><span class='v'>%lu</span></div>"
+        "</div></section>",
+        oled_cls, oled_str,
+        evt_str,
+        cap_str,
+        dur_str,
         (unsigned long)active_dl);
     if (err != ESP_OK) {
         return err;
     }
 
-    if (have_stats && st_stats.total_bytes > 0ULL) {
-        unsigned long free_mb = (unsigned long)(st_stats.free_bytes / (1024ULL * 1024ULL));
-        unsigned long total_mb = (unsigned long)(st_stats.total_bytes / (1024ULL * 1024ULL));
-        err = send_chunk_fmt(
-            req, line, sizeof(line),
-            "<p class='muted'>SD Capacity: %lu MiB free / %lu MiB total | Storage finalized: %lu</p>",
-            free_mb, total_mb, (unsigned long)st_stats.events_written);
-        if (err != ESP_OK) {
-            return err;
-        }
-    }
-
-    err = send_chunk_str(req, "</div><div class='card'><h3>Completed Event Recordings</h3>");
+    err = send_chunk_str(req, "<section class='card'><h2>Completed Event Recordings</h2>");
     if (err != ESP_OK) {
         return err;
     }
@@ -716,7 +822,7 @@ static esp_err_t root_get_handler(httpd_req_t *req)
         return err;
     }
 
-    err = send_chunk_str(req, "</div></body></html>");
+    err = send_chunk_str(req, "</section></main></div></body></html>");
     if (err != ESP_OK) {
         return err;
     }
@@ -749,40 +855,30 @@ static esp_err_t download_get_handler(httpd_req_t *req)
                                         : "Downloads paused for Storage shutdown");
     }
 
-    char full_path[BB_STORAGE_MAX_PATH_LEN];
-    int path_len = snprintf(full_path, sizeof(full_path), "%s/%s", s_storage_mount_point, filename);
-    if (path_len <= 0 || (size_t)path_len >= sizeof(full_path)) {
+    bb_storage_event_reader_t *reader = NULL;
+    uint64_t file_size = 0ULL;
+    esp_err_t open_err = iface_open_event(filename, &reader, &file_size);
+    if (open_err != ESP_OK) {
         release_download_slot();
-        return send_http_status_err(req, "500 Internal Server Error", "Constructed path overflow");
-    }
-
-    errno = 0;
-    FILE *fp = iface_fopen(full_path, "rb");
-    if (fp == NULL) {
-        int saved_errno = errno;
-        release_download_slot();
-        if (saved_errno == ENOENT) {
+        if (open_err == ESP_ERR_NOT_FOUND) {
             return send_http_status_err(req, "404 Not Found", "Requested event file not found");
         }
-        if (saved_errno == ENFILE || saved_errno == EMFILE ||
-            saved_errno == ENODEV || saved_errno == ENXIO) {
+        if (open_err == ESP_ERR_NO_MEM || open_err == ESP_ERR_INVALID_STATE) {
             return send_http_status_err(req, "503 Service Unavailable",
                                         "Storage open-file limit reached or media unavailable");
         }
+        if (open_err == ESP_ERR_INVALID_ARG) {
+            return send_http_status_err(req, "400 Bad Request",
+                                        "Invalid event filename");
+        }
         return send_http_status_err(req, "500 Internal Server Error", "Failed to open event file");
     }
-
-    bool is_reg = false;
-    if (iface_is_regular(fp, &is_reg) != 0 || !is_reg) {
-        (void)iface_fclose(fp);
-        release_download_slot();
-        return send_http_status_err(req, "404 Not Found", "Requested target is not a regular file");
-    }
+    (void)file_size;
 
     char disp_hdr[64];
     int disp_len = snprintf(disp_hdr, sizeof(disp_hdr), "attachment; filename=\"%s\"", filename);
     if (disp_len <= 0 || (size_t)disp_len >= sizeof(disp_hdr)) {
-        (void)iface_fclose(fp);
+        (void)iface_close_reader(reader);
         release_download_slot();
         return send_http_status_err(req, "500 Internal Server Error", "Header format error");
     }
@@ -798,7 +894,7 @@ static esp_err_t download_get_handler(httpd_req_t *req)
         err = httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
     }
     if (err != ESP_OK) {
-        (void)iface_fclose(fp);
+        (void)iface_close_reader(reader);
         release_download_slot();
         return err;
     }
@@ -815,7 +911,12 @@ static esp_err_t download_get_handler(httpd_req_t *req)
             break;
         }
 
-        size_t n = iface_fread(chunk, 1U, sizeof(chunk), fp);
+        size_t n = 0U;
+        esp_err_t rd_err = iface_read_chunk(reader, chunk, sizeof(chunk), &n);
+        if (rd_err != ESP_OK) {
+            stream_err = rd_err;
+            break;
+        }
         if (n > 0U) {
             esp_err_t send_err = httpd_resp_send_chunk(req, chunk, (ssize_t)n);
             if (send_err != ESP_OK) {
@@ -826,14 +927,11 @@ static esp_err_t download_get_handler(httpd_req_t *req)
         }
 
         if (n < sizeof(chunk)) {
-            if (iface_ferror(fp) != 0) {
-                stream_err = ESP_FAIL;
-            }
             break;
         }
     }
 
-    (void)iface_fclose(fp);
+    (void)iface_close_reader(reader);
     release_download_slot();
 
     if (stream_err == ESP_OK) {
@@ -875,7 +973,9 @@ static esp_err_t start_http_server(void)
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.max_uri_handlers = 4;
     config.lru_purge_enable = true;
-    config.stack_size = BB_HTTPD_STACK_SIZE;
+    config.core_id = (BaseType_t)s_httpd_core_id;
+    config.task_priority = s_httpd_priority;
+    config.stack_size = s_httpd_stack_bytes;
 
     esp_err_t err = httpd_start(&s_httpd, &config);
     if (err != ESP_OK) {
@@ -928,9 +1028,9 @@ static void set_led_level_if_configured(uint32_t level)
 static void update_led_and_oled_ui(const bb_interface_status_t *snap, bool blink_toggle)
 {
     uint32_t led_level = 0U;
-    if (snap->state == BB_STATE_RECORDING) {
+    if (snap->status_valid && snap->state == BB_STATE_RECORDING) {
         led_level = 1U;
-    } else if (snap->state == BB_STATE_IDLE || snap->state == BB_STATE_FAULT) {
+    } else if (snap->status_valid && (snap->state == BB_STATE_IDLE || snap->state == BB_STATE_FAULT)) {
         led_level = blink_toggle ? 1U : 0U;
     }
     set_led_level_if_configured(led_level);
@@ -941,18 +1041,38 @@ static void update_led_and_oled_ui(const bb_interface_status_t *snap, bool blink
         char l1[24];
         char l2[24];
         char l3[24];
-        (void)snprintf(l0, sizeof(l0), "STATE:%s", state_to_str(snap->state));
-        (void)snprintf(l1, sizeof(l1), "SD:%s E:%lu",
-                       is_storage_mounted(st_status) ? "OK" : "NO",
-                       (unsigned long)snap->event_count);
-        (void)snprintf(l2, sizeof(l2), "I2C:%s SPI:%s",
-                       snap->imu_i2c_ok ? "OK" : "NO",
-                       snap->imu_spi_ok ? "OK" : "NO");
-        (void)snprintf(l3, sizeof(l3), "AP:%s (%u)",
+        if (snap->status_valid) {
+            (void)snprintf(l0, sizeof(l0), "ST:%s", state_to_str(snap->state));
+            (void)snprintf(l2, sizeof(l2), "SD:%s EVT:%lu",
+                           is_storage_mounted(st_status) ? "OK" : "NO",
+                           (unsigned long)snap->event_count);
+        } else {
+            (void)snprintf(l0, sizeof(l0), "ST:UNAVAIL");
+            (void)snprintf(l2, sizeof(l2), "SD:%s EVT:--",
+                           is_storage_mounted(st_status) ? "OK" : "NO");
+        }
+        (void)snprintf(l1, sizeof(l1), "MPU:%s BMI:%s",
+                       sensor_health_to_oled(effective_sensor_health(snap, true)),
+                       sensor_health_to_oled(effective_sensor_health(snap, false)));
+        (void)snprintf(l3, sizeof(l3), "AP:%s CLI:%u",
                        snap->ap_active ? "ON" : "OFF",
                        (unsigned int)snap->connected_clients);
 
+        int64_t t0 = esp_timer_get_time();
         esp_err_t oled_err = bb_oled_ssd1306_render_status(l0, l1, l2, l3);
+        int64_t dt_us = esp_timer_get_time() - t0;
+
+        taskENTER_CRITICAL(&s_lock);
+        if (oled_err == ESP_OK) {
+            s_ui_stats.frames_rendered++;
+            if (dt_us > 0 && (uint32_t)dt_us > s_ui_stats.max_flush_us) {
+                s_ui_stats.max_flush_us = (uint32_t)dt_us;
+            }
+        } else {
+            s_ui_stats.i2c_errors++;
+        }
+        taskEXIT_CRITICAL(&s_lock);
+
         if (oled_err != ESP_OK) {
             ESP_LOGW(TAG, "OLED render failed: 0x%x", (unsigned int)oled_err);
         }
@@ -960,7 +1080,7 @@ static void update_led_and_oled_ui(const bb_interface_status_t *snap, bool blink
     }
 
     ESP_LOGI(TAG, "[OLED-SIM] STATE:%s | SD:%s | AP:%s (%u) | EVT:%lu",
-             state_to_str(snap->state),
+             snap->status_valid ? state_to_str(snap->state) : "UNAVAIL",
              bb_storage_status_to_str(st_status),
              snap->ap_active ? "ON" : "OFF",
              (unsigned int)snap->connected_clients,
@@ -983,13 +1103,37 @@ static void interface_ui_task(void *pvParameters)
 {
     (void)pvParameters;
     bool blink = false;
+    uint32_t period_ticks_u32 = 0U;
+    if (!bb_sched_ms_to_ticks(s_ui_task_cfg.period_ms, (uint32_t)configTICK_RATE_HZ, &period_ticks_u32) ||
+        period_ticks_u32 == 0U) {
+        period_ticks_u32 = (uint32_t)pdMS_TO_TICKS(BB_UI_TASK_PERIOD_MS);
+        if (period_ticks_u32 == 0U) {
+            period_ticks_u32 = 1U;
+        }
+    }
+    TickType_t last_wake = xTaskGetTickCount();
 
     while (!is_ui_stop_requested()) {
         bb_interface_status_t snap = bb_interface_get_status();
         update_led_and_oled_ui(&snap, blink);
         blink = !blink;
 
-        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(BB_UI_TASK_PERIOD_MS));
+        uint32_t hwm_bytes = (uint32_t)uxTaskGetStackHighWaterMark(NULL) * (uint32_t)sizeof(StackType_t);
+        taskENTER_CRITICAL(&s_lock);
+        s_ui_stats.stack_hwm_bytes = hwm_bytes;
+        taskEXIT_CRITICAL(&s_lock);
+
+        if (is_ui_stop_requested()) {
+            break;
+        }
+
+        uint32_t last_wake_u32 = (uint32_t)last_wake;
+        uint32_t missed = 0U;
+        if (bb_sched_advance_on_overrun(&last_wake_u32, period_ticks_u32,
+                                        (uint32_t)xTaskGetTickCount(), &missed)) {
+            last_wake = (TickType_t)last_wake_u32;
+        }
+        (void)xTaskDelayUntil(&last_wake, (TickType_t)period_ticks_u32);
     }
 
     taskENTER_CRITICAL(&s_lock);
@@ -1138,6 +1282,38 @@ static esp_err_t cleanup_init_resources(void)
 /* =========================================================================
  * API Publik (blackbox_interface.h)
  * ========================================================================= */
+static bool is_valid_core_id(int32_t core_id)
+{
+    return (core_id == 0 || core_id == 1 || core_id == (int32_t)tskNO_AFFINITY);
+}
+
+esp_err_t bb_interface_validate_ui_task_config(const bb_ui_oled_task_config_t *cfg)
+{
+    if (cfg == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!is_valid_core_id(cfg->core_id)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->priority < 1U || cfg->priority > 24U) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->stack_bytes < BB_UI_STACK_MIN_BYTES || cfg->stack_bytes > BB_UI_STACK_MAX_BYTES) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->period_ms < BB_UI_PERIOD_MIN_MS || cfg->period_ms > BB_UI_PERIOD_MAX_MS) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    uint32_t ticks = 0U;
+    if (!bb_sched_ms_to_ticks(cfg->period_ms, (uint32_t)configTICK_RATE_HZ, &ticks) || ticks == 0U) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->i2c_timeout_ms > BB_OLED_I2C_MAX_TIMEOUT_MS) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    return ESP_OK;
+}
+
 esp_err_t bb_interface_init_with_config(const bb_interface_config_t *cfg)
 {
     if (cfg == NULL) {
@@ -1156,15 +1332,39 @@ esp_err_t bb_interface_init_with_config(const bb_interface_config_t *cfg)
                  (unsigned int)cfg->max_concurrent_downloads);
         return ESP_ERR_INVALID_ARG;
     }
+    if (bb_interface_validate_ui_task_config(&cfg->ui_task) != ESP_OK) {
+        ESP_LOGE(TAG, "Invalid ui_task configuration");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!is_valid_core_id(cfg->httpd_core_id) ||
+        cfg->httpd_priority < 1U || cfg->httpd_priority > 24U ||
+        cfg->httpd_stack_bytes < BB_HTTPD_STACK_MIN_BYTES ||
+        cfg->httpd_stack_bytes > BB_HTTPD_STACK_MAX_BYTES) {
+        ESP_LOGE(TAG, "Invalid httpd task configuration");
+        return ESP_ERR_INVALID_ARG;
+    }
 
     strncpy(s_storage_mount_point, cfg->storage_mount_point, BB_STORAGE_MAX_MOUNT_PATH_LEN);
     s_storage_mount_point[BB_STORAGE_MAX_MOUNT_PATH_LEN] = '\0';
     s_max_concurrent_downloads = cfg->max_concurrent_downloads;
+    s_ui_task_cfg = cfg->ui_task;
+    s_httpd_core_id = cfg->httpd_core_id;
+    s_httpd_priority = cfg->httpd_priority;
+    s_httpd_stack_bytes = cfg->httpd_stack_bytes;
     s_oled_configured_enabled = cfg->oled.enabled;
     s_oled_available = false;
 
-    if (cfg->oled.enabled) {
-        esp_err_t oled_err = bb_oled_ssd1306_init(&cfg->oled);
+    taskENTER_CRITICAL(&s_lock);
+    memset(&s_ui_stats, 0, sizeof(s_ui_stats));
+    taskEXIT_CRITICAL(&s_lock);
+
+    bb_oled_ssd1306_config_t oled_cfg = cfg->oled;
+    if (oled_cfg.i2c_timeout_ms == 0U && cfg->ui_task.i2c_timeout_ms > 0U) {
+        oled_cfg.i2c_timeout_ms = cfg->ui_task.i2c_timeout_ms;
+    }
+
+    if (oled_cfg.enabled) {
+        esp_err_t oled_err = bb_oled_ssd1306_init(&oled_cfg);
         if (oled_err == ESP_ERR_INVALID_ARG) {
             return oled_err;
         }
@@ -1179,24 +1379,24 @@ esp_err_t bb_interface_init_with_config(const bb_interface_config_t *cfg)
     /* 1. Inisialisasi GPIO LED indikator bila diaktifkan */
     if (s_led_gpio != GPIO_NUM_NC) {
         if (!GPIO_IS_VALID_OUTPUT_GPIO(s_led_gpio)) {
-            ESP_LOGE(TAG, "Invalid LED GPIO: %d", (int)BB_LED_GPIO);
+            ESP_LOGE(TAG, "Invalid LED GPIO: %d", (int)s_led_gpio);
             (void)cleanup_init_resources();
             return ESP_ERR_INVALID_ARG;
         }
-        esp_err_t err = gpio_reset_pin(BB_LED_GPIO);
+        esp_err_t err = gpio_reset_pin(s_led_gpio);
         if (err != ESP_OK) {
             (void)cleanup_init_resources();
             return err;
         }
-        err = gpio_set_direction(BB_LED_GPIO, GPIO_MODE_OUTPUT);
+        err = gpio_set_direction(s_led_gpio, GPIO_MODE_OUTPUT);
         if (err != ESP_OK) {
-            (void)gpio_reset_pin(BB_LED_GPIO);
+            (void)gpio_reset_pin(s_led_gpio);
             (void)cleanup_init_resources();
             return err;
         }
-        err = gpio_set_level(BB_LED_GPIO, 0U);
+        err = gpio_set_level(s_led_gpio, 0U);
         if (err != ESP_OK) {
-            (void)gpio_reset_pin(BB_LED_GPIO);
+            (void)gpio_reset_pin(s_led_gpio);
             (void)cleanup_init_resources();
             return err;
         }
@@ -1298,6 +1498,12 @@ esp_err_t bb_interface_start(void)
     }
     s_wifi_started = true;
 
+    ESP_LOGI(TAG, "SoftAP started: ssid=%s ch=%u max_conn=%u auth=%s ip=192.168.4.1",
+             BB_WIFI_SSID,
+             (unsigned int)wifi_config.ap.channel,
+             (unsigned int)wifi_config.ap.max_connection,
+             (wifi_config.ap.authmode == WIFI_AUTH_OPEN) ? "OPEN" : "WPA2-PSK");
+
     taskENTER_CRITICAL(&s_lock);
     s_stopping = false;
     s_downloads_accepting = true;
@@ -1320,16 +1526,17 @@ esp_err_t bb_interface_start(void)
     taskEXIT_CRITICAL(&s_lock);
 
     TaskHandle_t created_task = NULL;
-    BaseType_t res = xTaskCreate(
+    BaseType_t res = xTaskCreatePinnedToCore(
         interface_ui_task,
-        "ui_task",
-        BB_UI_TASK_STACK_SIZE,
+        "ui_oled_task",
+        s_ui_task_cfg.stack_bytes,
         NULL,
-        BB_UI_TASK_PRIORITY,
-        &created_task
+        s_ui_task_cfg.priority,
+        &created_task,
+        (BaseType_t)s_ui_task_cfg.core_id
     );
     if (res != pdPASS || created_task == NULL) {
-        ESP_LOGE(TAG, "Failed to create ui_task");
+        ESP_LOGE(TAG, "Failed to create ui_oled_task");
         taskENTER_CRITICAL(&s_lock);
         s_downloads_accepting = false;
         taskEXIT_CRITICAL(&s_lock);
@@ -1477,6 +1684,11 @@ void bb_interface_update_status(const bb_interface_status_t *new_status)
     if (new_status == NULL || !is_valid_sys_state(new_status->state)) {
         return;
     }
+    if (new_status->sensor_health_explicit &&
+        (!is_valid_sensor_health(new_status->imu_i2c_health) ||
+         !is_valid_sensor_health(new_status->imu_spi_health))) {
+        return;
+    }
 
     taskENTER_CRITICAL(&s_lock);
     s_status.state = new_status->state;
@@ -1484,6 +1696,19 @@ void bb_interface_update_status(const bb_interface_status_t *new_status)
     s_status.imu_spi_ok = new_status->imu_spi_ok;
     s_status.sd_ok = new_status->sd_ok;
     s_status.event_count = new_status->event_count;
+    s_status.status_valid = true;
+    s_status.sensor_health_explicit = new_status->sensor_health_explicit;
+    if (new_status->sensor_health_explicit) {
+        s_status.imu_i2c_health = new_status->imu_i2c_health;
+        s_status.imu_spi_health = new_status->imu_spi_health;
+    } else {
+        s_status.imu_i2c_health = new_status->imu_i2c_ok
+                                      ? BB_SENSOR_HEALTH_OK
+                                      : BB_SENSOR_HEALTH_UNAVAILABLE;
+        s_status.imu_spi_health = new_status->imu_spi_ok
+                                      ? BB_SENSOR_HEALTH_OK
+                                      : BB_SENSOR_HEALTH_UNAVAILABLE;
+    }
     taskEXIT_CRITICAL(&s_lock);
 }
 
@@ -1494,4 +1719,15 @@ bb_interface_status_t bb_interface_get_status(void)
     copy = s_status;
     taskEXIT_CRITICAL(&s_lock);
     return copy;
+}
+
+esp_err_t bb_interface_get_ui_stats(bb_ui_oled_stats_t *out_stats)
+{
+    if (out_stats == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    taskENTER_CRITICAL(&s_lock);
+    *out_stats = s_ui_stats;
+    taskEXIT_CRITICAL(&s_lock);
+    return ESP_OK;
 }
