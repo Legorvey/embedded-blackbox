@@ -19,6 +19,7 @@
 #endif
 #include "blackbox_interface.h"
 #include "blackbox_storage.h"
+#include "blackbox_storage_writer.h"
 
 static const char *TAG = "bb_main";
 
@@ -33,8 +34,7 @@ static bb_core_t s_core;
 static uint8_t s_history_mem[(BB_PRE_COUNT + 1U) * sizeof(bb_sample_t) + 1U];
 static bb_sample_t s_event_buf[BB_EVENT_CAPACITY];
 
-/* Core 0 writer static staging buffer. */
-static bb_storage_sample_t s_writer_samples[BB_EVENT_CAPACITY];
+/* Static boot-scan filename buffer. */
 static char s_boot_scan_files[BB_BOOT_SCAN_MAX_FILES][BB_STORAGE_MAX_FILENAME_LEN];
 
 static QueueHandle_t s_q_write_req = NULL;
@@ -43,6 +43,7 @@ static QueueHandle_t s_q_write_done = NULL;
 static bool s_mpu_ok = false;
 static bool s_spi_imu_ok = false;
 static bool s_sd_ok = false;
+static bool s_writer_ok = false;
 static uint32_t s_next_event_id = 1UL;
 
 static uint8_t map_core_sensor_to_storage(bb_core_sensor_id_t sensor)
@@ -85,7 +86,7 @@ static uint32_t discover_next_event_id(void)
 
 static bb_sys_state_t map_interface_state(const bb_status_t *st)
 {
-    if (!s_sd_ok || (!s_mpu_ok && !s_spi_imu_ok)) {
+    if (!s_sd_ok || !s_writer_ok || (!s_mpu_ok && !s_spi_imu_ok)) {
         return BB_STATE_FAULT;
     }
     if (st->state == BB_STATE_POST_CAPTURE ||
@@ -94,97 +95,6 @@ static bb_sys_state_t map_interface_state(const bb_status_t *st)
         return BB_STATE_RECORDING;
     }
     return BB_STATE_IDLE;
-}
-
-/* =========================================================================
- * Core 0: Asynchronous MicroSD Writer Task
- * ========================================================================= */
-static void storage_writer_task(void *pvParameters)
-{
-    (void)pvParameters;
-    bb_write_req_t req;
-
-    while (true) {
-        if (xQueueReceive(s_q_write_req, &req, portMAX_DELAY) != pdTRUE) {
-            continue;
-        }
-
-        bb_write_done_t done = {
-            .token = req.job.token,
-            .result = BB_COMPLETE_FAIL,
-            .storage_err = (int32_t)ESP_ERR_INVALID_ARG,
-            .write_duration_ms = 0U
-        };
-
-        if (req.job.samples != NULL && req.job.count > 0U && req.job.count <= BB_EVENT_CAPACITY) {
-            int64_t start_us = esp_timer_get_time();
-            uint8_t s0_id = req.sensor0_storage_id != 0U
-                ? req.sensor0_storage_id
-                : map_core_sensor_to_storage(BB_SENSOR_0);
-            uint8_t s1_id = req.sensor1_storage_id != 0U
-                ? req.sensor1_storage_id
-                : map_core_sensor_to_storage(BB_SENSOR_1);
-
-            for (uint32_t i = 0U; i < req.job.count; i++) {
-                const bb_sample_t *src = &req.job.samples[i];
-                bb_storage_sample_t *dst = &s_writer_samples[i];
-                int64_t diff_us = (int64_t)src->timestamp_us - (int64_t)req.job.trigger_timestamp_us;
-
-                dst->timestamp_us = src->timestamp_us;
-                dst->offset_ms    = (int32_t)(diff_us / 1000LL);
-                if (src->sensor == BB_SENSOR_0) {
-                    dst->sensor_id = s0_id;
-                } else if (src->sensor == BB_SENSOR_1) {
-                    dst->sensor_id = s1_id;
-                } else {
-                    dst->sensor_id = (uint8_t)BB_SENSOR_NONE;
-                }
-                dst->accel_x_mg   = src->accel_mg[0];
-                dst->accel_y_mg   = src->accel_mg[1];
-                dst->accel_z_mg   = src->accel_mg[2];
-                /* Zero-fill gyro in current main.c path until 6-axis Core/side-channel is integrated */
-                dst->gyro_x_mdps  = 0;
-                dst->gyro_y_mdps  = 0;
-                dst->gyro_z_mdps  = 0;
-            }
-
-            size_t post_samples = 0U;
-            if (req.job.count > (req.job.pre_count + 1U)) {
-                post_samples = (size_t)(req.job.count - req.job.pre_count - 1U);
-            }
-
-            bb_event_record_t record = {
-                .format_version       = BB_STORAGE_FORMAT_VERSION,
-                .sample_rate_hz       = req.sample_rate_hz != 0U ? req.sample_rate_hz : BB_SAMPLE_RATE_HZ,
-                .event_id             = req.event_id,
-                .trigger_timestamp_us = req.job.trigger_timestamp_us,
-                .flags                = req.event_flags != 0U ? req.event_flags : (uint32_t)BB_EVENT_FLAG_TRIG_I2C,
-                .pre_event_samples    = (size_t)req.job.pre_count,
-                .post_event_samples   = post_samples,
-                .sample_count         = (size_t)req.job.count,
-                .samples              = s_writer_samples
-            };
-
-            char final_path[BB_STORAGE_MAX_PATH_LEN];
-            esp_err_t err = bb_storage_write_event(&record, final_path, sizeof(final_path));
-            int64_t end_us = esp_timer_get_time();
-            if (end_us >= start_us) {
-                done.write_duration_ms = (uint32_t)((end_us - start_us) / 1000LL);
-            }
-            done.storage_err = (int32_t)err;
-            if (err == ESP_OK) {
-                done.result = BB_COMPLETE_OK;
-                ESP_LOGI(TAG, "Saved event %lu -> %s (%lu samples, %lu ms)",
-                         (unsigned long)req.event_id, final_path,
-                         (unsigned long)req.job.count, (unsigned long)done.write_duration_ms);
-            } else {
-                ESP_LOGE(TAG, "Failed to save event %lu (%s)",
-                         (unsigned long)req.event_id, esp_err_to_name(err));
-            }
-        }
-
-        (void)xQueueSend(s_q_write_done, &done, portMAX_DELAY);
-    }
 }
 
 /* =========================================================================
@@ -255,7 +165,7 @@ static void capture_core_task(void *pvParameters)
         /* 5. Non-blocking handoff when a frozen event is ready. */
         bb_job_t job;
         if (bb_take_event(&s_core, &job) == BB_OK) {
-            if (s_sd_ok && s_next_event_id >= 1UL && s_next_event_id <= BB_STORAGE_MAX_EVENT_ID) {
+            if (s_sd_ok && s_writer_ok && s_next_event_id >= 1UL && s_next_event_id <= BB_STORAGE_MAX_EVENT_ID) {
                 bb_write_req_t req = {
                     .job = job,
                     .event_id = s_next_event_id,
@@ -270,7 +180,7 @@ static void capture_core_task(void *pvParameters)
                     (void)bb_complete(&s_core, job.token, BB_COMPLETE_FAIL);
                 }
             } else {
-                /* Storage unavailable or event_id exhausted: release lease immediately. */
+                /* Storage/writer unavailable or event_id exhausted: release lease immediately. */
                 (void)bb_complete(&s_core, job.token, BB_COMPLETE_FAIL);
             }
         }
@@ -282,7 +192,7 @@ static void capture_core_task(void *pvParameters)
                 .state = map_interface_state(&st),
                 .imu_i2c_ok = s_mpu_ok,
                 .imu_spi_ok = s_spi_imu_ok,
-                .sd_ok = (bb_storage_get_status() == BB_STORAGE_STATUS_READY),
+                .sd_ok = (s_writer_ok && bb_storage_get_status() == BB_STORAGE_STATUS_READY),
                 .event_count = (uint32_t)st.completed_ok,
                 .ap_active = false,
                 .connected_clients = 0U
@@ -419,7 +329,7 @@ void app_main(void)
         return;
     }
 
-    /* 6. Create FreeRTOS handoff queues and dual-core tasks. */
+    /* 6. Create FreeRTOS handoff queues and start component-owned Storage writer before Core. */
     s_q_write_req  = xQueueCreate(BB_WRITE_REQ_QUEUE_DEPTH, sizeof(bb_write_req_t));
     s_q_write_done = xQueueCreate(BB_WRITE_DONE_QUEUE_DEPTH, sizeof(bb_write_done_t));
     if (s_q_write_req == NULL || s_q_write_done == NULL) {
@@ -427,18 +337,32 @@ void app_main(void)
         return;
     }
 
-    BaseType_t ok_w = xTaskCreatePinnedToCore(
-        storage_writer_task, "storage_writer",
-        BB_WRITER_TASK_STACK, NULL, BB_WRITER_TASK_PRIO, NULL, BB_WRITER_TASK_CORE);
+    bb_storage_writer_config_t writer_cfg = {
+        .req_queue             = (bb_queue_handle_t)s_q_write_req,
+        .done_queue            = (bb_queue_handle_t)s_q_write_done,
+        .core_id               = BB_WRITER_TASK_CORE,
+        .priority              = BB_WRITER_TASK_PRIO,
+        .stack_bytes           = BB_WRITER_TASK_STACK,
+        .max_samples_per_event = BB_EVENT_CAPACITY
+    };
+    esp_err_t writer_err = bb_storage_writer_start(&writer_cfg);
+    if (writer_err == ESP_OK) {
+        s_writer_ok = true;
+    } else {
+        s_writer_ok = false;
+        ESP_LOGE(TAG, "Storage writer startup failed (%s) — running without SD persistence",
+                 esp_err_to_name(writer_err));
+    }
+
     BaseType_t ok_c = xTaskCreatePinnedToCore(
         capture_core_task, "capture_core",
         BB_CAPTURE_TASK_STACK, NULL, BB_CAPTURE_TASK_PRIO, NULL, BB_CAPTURE_TASK_CORE);
 
-    if (ok_w != pdPASS || ok_c != pdPASS) {
-        ESP_LOGE(TAG, "FreeRTOS task creation failed");
+    if (ok_c != pdPASS) {
+        ESP_LOGE(TAG, "FreeRTOS capture_core task creation failed");
         return;
     }
 
-    ESP_LOGI(TAG, "System tasks running (MPU=%d, SPI_IMU=%d, SD=%d)",
-             (int)s_mpu_ok, (int)s_spi_imu_ok, (int)s_sd_ok);
+    ESP_LOGI(TAG, "System tasks running (MPU=%d, SPI_IMU=%d, SD=%d, WRITER=%d)",
+             (int)s_mpu_ok, (int)s_spi_imu_ok, (int)s_sd_ok, (int)s_writer_ok);
 }
