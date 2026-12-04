@@ -42,9 +42,24 @@ static QueueHandle_t s_q_write_done = NULL;
 
 static bool s_mpu_ok = false;
 static bool s_spi_imu_ok = false;
+static bool s_mpu_recent_ok = false;
+static bool s_spi_imu_recent_ok = false;
+static bool s_mpu_read_err = false;
+static bool s_spi_imu_read_err = false;
 static bool s_sd_ok = false;
 static bool s_writer_ok = false;
 static uint32_t s_next_event_id = 1UL;
+
+static bb_sensor_health_t sensor_health_from_flags(bool inited, bool recent_ok, bool read_err)
+{
+    if (!inited) {
+        return BB_SENSOR_HEALTH_UNAVAILABLE;
+    }
+    if (read_err) {
+        return BB_SENSOR_HEALTH_FAULT;
+    }
+    return recent_ok ? BB_SENSOR_HEALTH_OK : BB_SENSOR_HEALTH_INIT_ONLY;
+}
 
 static uint8_t map_core_sensor_to_storage(bb_core_sensor_id_t sensor)
 {
@@ -119,6 +134,8 @@ static void capture_core_task(void *pvParameters)
         if (s_mpu_ok) {
             bb_mpu6050_sample_t mpu;
             if (bb_mpu6050_read_sample(&mpu) == ESP_OK && mpu.timestamp_us >= 0) {
+                s_mpu_recent_ok = true;
+                s_mpu_read_err = false;
                 bb_sample_t s0 = {
                     .sensor = BB_SENSOR_0,
                     .valid = 1U,
@@ -126,6 +143,8 @@ static void capture_core_task(void *pvParameters)
                     .accel_mg = { mpu.accel_x_mg, mpu.accel_y_mg, mpu.accel_z_mg }
                 };
                 (void)bb_ingest(&s_core, &s0);
+            } else {
+                s_mpu_read_err = true;
             }
         }
 
@@ -134,6 +153,8 @@ static void capture_core_task(void *pvParameters)
 #if BB_SPI_SENSOR_BACKEND == BB_SPI_BACKEND_BMI160
             bb_bmi160_sample_t bmi;
             if (bb_bmi160_read_sample(&bmi) == ESP_OK && bmi.timestamp_us >= 0) {
+                s_spi_imu_recent_ok = true;
+                s_spi_imu_read_err = false;
                 bb_sample_t s1 = {
                     .sensor = BB_SENSOR_1,
                     .valid = 1U,
@@ -141,10 +162,14 @@ static void capture_core_task(void *pvParameters)
                     .accel_mg = { bmi.accel_x_mg, bmi.accel_y_mg, bmi.accel_z_mg }
                 };
                 (void)bb_ingest(&s_core, &s1);
+            } else {
+                s_spi_imu_read_err = true;
             }
 #else
             bb_adxl345_sample_t adxl;
             if (bb_adxl345_read_sample(&adxl) == ESP_OK && adxl.timestamp_us >= 0) {
+                s_spi_imu_recent_ok = true;
+                s_spi_imu_read_err = false;
                 bb_sample_t s1 = {
                     .sensor = BB_SENSOR_1,
                     .valid = 1U,
@@ -152,6 +177,8 @@ static void capture_core_task(void *pvParameters)
                     .accel_mg = { adxl.accel_x_mg, adxl.accel_y_mg, adxl.accel_z_mg }
                 };
                 (void)bb_ingest(&s_core, &s1);
+            } else {
+                s_spi_imu_read_err = true;
             }
 #endif
         }
@@ -188,14 +215,20 @@ static void capture_core_task(void *pvParameters)
         /* 6. Push coherent status snapshot to SoftAP/LED at 2 Hz. */
         if ((++tick_counter % BB_STATUS_PUSH_TICKS) == 0U) {
             bb_status_t st = bb_status(&s_core);
+            bb_sensor_health_t mpu_h = sensor_health_from_flags(s_mpu_ok, s_mpu_recent_ok, s_mpu_read_err);
+            bb_sensor_health_t spi_h = sensor_health_from_flags(s_spi_imu_ok, s_spi_imu_recent_ok, s_spi_imu_read_err);
             bb_interface_status_t ui_st = {
                 .state = map_interface_state(&st),
-                .imu_i2c_ok = s_mpu_ok,
-                .imu_spi_ok = s_spi_imu_ok,
+                .imu_i2c_ok = (mpu_h == BB_SENSOR_HEALTH_OK),
+                .imu_spi_ok = (spi_h == BB_SENSOR_HEALTH_OK),
                 .sd_ok = (s_writer_ok && bb_storage_get_status() == BB_STORAGE_STATUS_READY),
                 .event_count = (uint32_t)st.completed_ok,
                 .ap_active = false,
-                .connected_clients = 0U
+                .connected_clients = 0U,
+                .status_valid = true,
+                .sensor_health_explicit = true,
+                .imu_i2c_health = mpu_h,
+                .imu_spi_health = spi_h
             };
             bb_interface_update_status(&ui_st);
         }
@@ -208,10 +241,18 @@ void app_main(void)
 
     /* 1. Bring up SoftAP + HTTP + local status first so DEGRADED telemetry is always reachable. */
     bb_interface_set_led_gpio(BB_LED_PIN);
-    esp_err_t err = ESP_OK;
+    bb_interface_config_t if_cfg = BB_INTERFACE_CONFIG_DEFAULT();
+    if_cfg.ui_task.core_id        = BB_UI_TASK_CORE;
+    if_cfg.ui_task.priority       = BB_UI_TASK_PRIO;
+    if_cfg.ui_task.stack_bytes    = BB_UI_TASK_STACK;
+    if_cfg.ui_task.period_ms      = BB_UI_PERIOD_MS;
+    if_cfg.ui_task.i2c_timeout_ms = BB_OLED_I2C_TIMEOUT_MS;
+    if_cfg.ui_task.enabled        = false;
+    if_cfg.httpd_core_id          = BB_HTTPD_TASK_CORE;
+    if_cfg.httpd_priority         = BB_HTTPD_TASK_PRIO;
+    if_cfg.httpd_stack_bytes      = BB_HTTPD_TASK_STACK;
 #if BB_ENABLE_OLED
     if (BB_OLED_PIN_SDA != GPIO_NUM_NC && BB_OLED_PIN_SCL != GPIO_NUM_NC) {
-        bb_interface_config_t if_cfg = BB_INTERFACE_CONFIG_DEFAULT();
         if_cfg.oled.enabled        = true;
         if_cfg.oled.manage_i2c_bus = true;
         if_cfg.oled.i2c_port       = BB_OLED_I2C_PORT;
@@ -219,13 +260,11 @@ void app_main(void)
         if_cfg.oled.scl_io_num     = BB_OLED_PIN_SCL;
         if_cfg.oled.i2c_addr       = BB_OLED_I2C_ADDR;
         if_cfg.oled.height         = (bb_oled_height_t)BB_OLED_HEIGHT;
-        err = bb_interface_init_with_config(&if_cfg);
-    } else {
-        err = bb_interface_init();
+        if_cfg.oled.i2c_timeout_ms = BB_OLED_I2C_TIMEOUT_MS;
+        if_cfg.ui_task.enabled     = true;
     }
-#else
-    err = bb_interface_init();
 #endif
+    esp_err_t err = bb_interface_init_with_config(&if_cfg);
     if (err == ESP_OK) {
         err = bb_interface_start();
     }
