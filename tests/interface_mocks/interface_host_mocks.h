@@ -51,10 +51,10 @@ typedef struct {
     bool task_create_fail;
     bool ui_task_hang_on_stop; /* true = xTaskNotifyGive does NOT invoke task exit */
 
-    /* File I/O fault injection */
-    int fopen_fail_errno;       /* 0 = normal stdio */
-    int is_regular_override;    /* -1 = normal fstat, 0 = false, 1 = true */
-    int fread_fail_after_calls; /* 0 = never, >0 = fail on Nth fread call */
+    /* Storage reader-lease fault injection */
+    esp_err_t reader_open_override_err; /* ESP_OK = delegate to real bb_storage_open_completed_event */
+    int reader_read_fail_after_calls;   /* 0 = never, >0 = fail on Nth read call */
+    esp_err_t reader_read_fail_ret;
 
     /* I2C master fault injection */
     esp_err_t i2c_new_bus_ret;
@@ -86,6 +86,8 @@ typedef struct {
     int task_notify_give_calls;
 
     size_t last_httpd_stack_size;
+    int last_httpd_core_id;
+    unsigned int last_httpd_priority;
     int last_nvs_enable;
     wifi_mode_t last_wifi_mode;
     wifi_storage_t last_wifi_storage;
@@ -112,11 +114,10 @@ typedef struct {
     int resp_err_calls;
     httpd_err_code_t last_resp_err_code;
 
-    /* File I/O tracking */
-    int fopen_calls;
-    int fclose_calls;
-    int open_file_count;
-    int fread_calls;
+    /* Reader-lease tracking */
+    int reader_open_calls;
+    int reader_close_calls;
+    int reader_read_calls;
 
     /* I2C tracking */
     int i2c_new_bus_calls;
@@ -137,6 +138,11 @@ typedef struct {
     void *last_task_arg;
     uint32_t last_task_stack;
     UBaseType_t last_task_prio;
+    BaseType_t last_task_core_id;
+    int task_delay_until_calls;
+    uint32_t mock_tick_count;
+    int64_t mock_timer_us;
+    UBaseType_t mock_hwm_words;
 
     char seq[MOCK_MAX_LOG_SEQ][24];
     int seq_len;

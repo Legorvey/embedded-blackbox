@@ -1,19 +1,11 @@
 #include "interface_host_mocks.h"
 #include "blackbox_interface.h"
+#include "blackbox_storage.h"
 
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/stat.h>
-
-#ifdef _WIN32
-#include <io.h>
-#define mock_fileno _fileno
-#else
-#include <unistd.h>
-#define mock_fileno fileno
-#endif
 
 esp_event_base_t WIFI_EVENT = "WIFI_EVENT";
 
@@ -26,7 +18,6 @@ static int s_dummy_task = 1;
 static int s_dummy_ev_inst = 1;
 static int s_dummy_i2c_bus = 1;
 static int s_dummy_i2c_dev = 1;
-static bool s_fread_forced_err = false;
 
 static void record_seq(const char *name)
 {
@@ -45,10 +36,9 @@ void mock_iface_reset(void)
 {
     memset(&g_mock_faults, 0, sizeof(g_mock_faults));
     memset(&g_mock_state, 0, sizeof(g_mock_state));
-    g_mock_faults.is_regular_override = -1;
     g_mock_state.last_nvs_enable = -1;
     g_mock_state.last_gpio_pin = -1;
-    s_fread_forced_err = false;
+    g_mock_state.mock_hwm_words = 1024U;
 }
 
 void mock_iface_reset_http_resp(void)
@@ -81,73 +71,44 @@ const httpd_uri_t *mock_iface_find_uri(const char *uri)
 }
 
 /* =========================================================================
- * File I/O Mocks (defaulting to real host stdio for Storage-Interface tests)
+ * Storage Reader-Lease Mocks (delegating to real blackbox_storage by default)
  * ========================================================================= */
-FILE *bb_iface_mock_fopen(const char *path, const char *mode)
+esp_err_t bb_iface_mock_open_completed_event(const char *filename,
+                                             bb_storage_event_reader_t **out_reader,
+                                             uint64_t *out_file_size)
 {
-    g_mock_state.fopen_calls++;
-    s_fread_forced_err = false;
-    if (g_mock_faults.fopen_fail_errno != 0) {
-        errno = g_mock_faults.fopen_fail_errno;
-        return NULL;
+    g_mock_state.reader_open_calls++;
+    if (g_mock_faults.reader_open_override_err != ESP_OK) {
+        if (out_reader != NULL) {
+            *out_reader = NULL;
+        }
+        return g_mock_faults.reader_open_override_err;
     }
-    FILE *fp = fopen(path, mode);
-    if (fp != NULL) {
-        g_mock_state.open_file_count++;
-    }
-    return fp;
+    return bb_storage_open_completed_event(filename, out_reader, out_file_size);
 }
 
-int bb_iface_mock_is_regular(FILE *fp, bool *out_regular)
+esp_err_t bb_iface_mock_read_event_chunk(bb_storage_event_reader_t *reader,
+                                         void *out_buf,
+                                         size_t buf_size,
+                                         size_t *out_bytes_read)
 {
-    if (fp == NULL || out_regular == NULL) {
-        return -1;
+    g_mock_state.reader_read_calls++;
+    if (g_mock_faults.reader_read_fail_after_calls > 0 &&
+        g_mock_state.reader_read_calls >= g_mock_faults.reader_read_fail_after_calls) {
+        if (out_bytes_read != NULL) {
+            *out_bytes_read = 0U;
+        }
+        return (g_mock_faults.reader_read_fail_ret != ESP_OK)
+                   ? g_mock_faults.reader_read_fail_ret
+                   : ESP_FAIL;
     }
-    if (g_mock_faults.is_regular_override == 0) {
-        *out_regular = false;
-        return 0;
-    }
-    if (g_mock_faults.is_regular_override == 1) {
-        *out_regular = true;
-        return 0;
-    }
-    struct stat st;
-    int fd = mock_fileno(fp);
-    if (fd < 0 || fstat(fd, &st) != 0) {
-        return -1;
-    }
-    *out_regular = ((st.st_mode & S_IFREG) != 0);
-    return 0;
+    return bb_storage_read_event_chunk(reader, out_buf, buf_size, out_bytes_read);
 }
 
-size_t bb_iface_mock_fread(void *ptr, size_t size, size_t nmemb, FILE *fp)
+esp_err_t bb_iface_mock_close_event_reader(bb_storage_event_reader_t *reader)
 {
-    g_mock_state.fread_calls++;
-    if (g_mock_faults.fread_fail_after_calls > 0 &&
-        g_mock_state.fread_calls >= g_mock_faults.fread_fail_after_calls) {
-        s_fread_forced_err = true;
-        errno = EIO;
-        return 0U;
-    }
-    return fread(ptr, size, nmemb, fp);
-}
-
-int bb_iface_mock_ferror(FILE *fp)
-{
-    if (s_fread_forced_err) {
-        return 1;
-    }
-    return ferror(fp);
-}
-
-int bb_iface_mock_fclose(FILE *fp)
-{
-    g_mock_state.fclose_calls++;
-    if (g_mock_state.open_file_count > 0) {
-        g_mock_state.open_file_count--;
-    }
-    s_fread_forced_err = false;
-    return fclose(fp);
+    g_mock_state.reader_close_calls++;
+    return bb_storage_close_event_reader(reader);
 }
 
 /* =========================================================================
@@ -294,6 +255,8 @@ esp_err_t httpd_start(httpd_handle_t *handle, const httpd_config_t *config)
     g_mock_state.httpd_start_calls++;
     if (config != NULL) {
         g_mock_state.last_httpd_stack_size = config->stack_size;
+        g_mock_state.last_httpd_core_id = config->core_id;
+        g_mock_state.last_httpd_priority = config->task_priority;
     }
     record_seq("httpd_start");
     if (g_mock_faults.httpd_start_ret != ESP_OK) {
@@ -556,6 +519,18 @@ BaseType_t xTaskCreate(TaskFunction_t pvTaskCode,
     return pdPASS;
 }
 
+BaseType_t xTaskCreatePinnedToCore(TaskFunction_t pvTaskCode,
+                                   const char *const pcName,
+                                   const uint32_t usStackDepth,
+                                   void *const pvParameters,
+                                   UBaseType_t uxPriority,
+                                   TaskHandle_t *const pxCreatedTask,
+                                   const BaseType_t xCoreID)
+{
+    g_mock_state.last_task_core_id = xCoreID;
+    return xTaskCreate(pvTaskCode, pcName, usStackDepth, pvParameters, uxPriority, pxCreatedTask);
+}
+
 void vTaskDelete(TaskHandle_t xTaskToDelete)
 {
     (void)xTaskToDelete;
@@ -570,6 +545,39 @@ void vTaskDelete(TaskHandle_t xTaskToDelete)
 void vTaskDelay(const TickType_t xTicksToDelay)
 {
     (void)xTicksToDelay;
+}
+
+TickType_t xTaskGetTickCount(void)
+{
+    return (TickType_t)g_mock_state.mock_tick_count;
+}
+
+BaseType_t xTaskDelayUntil(TickType_t *const pxPreviousWakeTime, const TickType_t xTimeIncrement)
+{
+    g_mock_state.task_delay_until_calls++;
+    if (pxPreviousWakeTime != NULL) {
+        *pxPreviousWakeTime += xTimeIncrement;
+        g_mock_state.mock_tick_count = (uint32_t)(*pxPreviousWakeTime);
+    }
+    if (g_mock_state.notify_iterations_before_exit > 0) {
+        g_mock_state.notify_iterations_before_exit--;
+        if (g_mock_state.notify_iterations_before_exit == 0) {
+            (void)bb_interface_stop();
+        }
+    }
+    return pdTRUE;
+}
+
+UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t xTask)
+{
+    (void)xTask;
+    return g_mock_state.mock_hwm_words;
+}
+
+int64_t esp_timer_get_time(void)
+{
+    g_mock_state.mock_timer_us += 250;
+    return g_mock_state.mock_timer_us;
 }
 
 uint32_t ulTaskNotifyTake(BaseType_t xClearCountOnExit, TickType_t xTicksToWait)

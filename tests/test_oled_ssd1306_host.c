@@ -76,6 +76,10 @@ static int test_oled_disabled_default_and_invalid_config(void)
     cfg.sda_io_num = GPIO_NUM_8;
     cfg.scl_io_num = GPIO_NUM_8; /* Duplicate pin */
     ASSERT_EQ(bb_oled_ssd1306_init(&cfg), ESP_ERR_INVALID_ARG);
+
+    cfg.scl_io_num = GPIO_NUM_9;
+    cfg.i2c_timeout_ms = BB_OLED_I2C_MAX_TIMEOUT_MS + 1U;
+    ASSERT_EQ(bb_oled_ssd1306_init(&cfg), ESP_ERR_INVALID_ARG);
     return 0;
 }
 
@@ -197,6 +201,127 @@ static int test_interface_oled_unavailable_fallback(void)
     return 0;
 }
 
+static int test_oled_128x32_fb_bounds_and_i2c1_config(void)
+{
+    bb_oled_ssd1306_config_t cfg = BB_OLED_SSD1306_CONFIG_DEFAULT();
+    cfg.enabled = true;
+    cfg.manage_i2c_bus = true;
+    cfg.i2c_port = I2C_NUM_1;
+    cfg.sda_io_num = GPIO_NUM_1;
+    cfg.scl_io_num = GPIO_NUM_2;
+    cfg.i2c_addr = BB_OLED_I2C_ADDR_PRIMARY;
+    cfg.height = BB_OLED_HEIGHT_32;
+    cfg.i2c_timeout_ms = 25U;
+
+    ASSERT_EQ(bb_oled_ssd1306_get_active_fb_bytes(), 0U);
+    ASSERT_EQ(bb_oled_ssd1306_init(&cfg), ESP_OK);
+    ASSERT_EQ(bb_oled_ssd1306_is_ready(), true);
+    ASSERT_EQ(bb_oled_ssd1306_get_active_fb_bytes(), BB_OLED_FB_32_BYTES);
+    ASSERT_EQ(g_mock_state.i2c_last_port, I2C_NUM_1);
+    ASSERT_EQ(g_mock_state.i2c_last_dev_addr, 0x3CU);
+
+    /* 128x32 has 4 pages (0..3): page 3 succeeds, page 4 is rejected */
+    ASSERT_EQ(bb_oled_ssd1306_draw_text(3U, 0U, "OK"), ESP_OK);
+    ASSERT_EQ(bb_oled_ssd1306_draw_text(4U, 0U, "OOB"), ESP_ERR_INVALID_ARG);
+
+    ASSERT_EQ(bb_oled_ssd1306_deinit(), ESP_OK);
+    ASSERT_EQ(bb_oled_ssd1306_get_active_fb_bytes(), 0U);
+    return 0;
+}
+
+static int test_oled_ui_task_config_and_periodic_stats(void)
+{
+    ASSERT_EQ(bb_interface_validate_ui_task_config(NULL), ESP_ERR_INVALID_ARG);
+
+    bb_ui_oled_task_config_t ui_cfg = {
+        .core_id = 0,
+        .priority = 2U,
+        .stack_bytes = 4096U,
+        .period_ms = 500U,
+        .i2c_timeout_ms = 50U,
+        .enabled = true
+    };
+    ASSERT_EQ(bb_interface_validate_ui_task_config(&ui_cfg), ESP_OK);
+
+    bb_ui_oled_task_config_t bad = ui_cfg;
+    bad.core_id = 2;
+    ASSERT_EQ(bb_interface_validate_ui_task_config(&bad), ESP_ERR_INVALID_ARG);
+    bad = ui_cfg;
+    bad.priority = 0U;
+    ASSERT_EQ(bb_interface_validate_ui_task_config(&bad), ESP_ERR_INVALID_ARG);
+    bad = ui_cfg;
+    bad.stack_bytes = 1024U;
+    ASSERT_EQ(bb_interface_validate_ui_task_config(&bad), ESP_ERR_INVALID_ARG);
+    bad = ui_cfg;
+    bad.period_ms = 50U;
+    ASSERT_EQ(bb_interface_validate_ui_task_config(&bad), ESP_ERR_INVALID_ARG);
+
+    bb_interface_config_t cfg = BB_INTERFACE_CONFIG_DEFAULT();
+    cfg.oled.enabled = true;
+    cfg.oled.manage_i2c_bus = true;
+    cfg.oled.i2c_port = I2C_NUM_1;
+    cfg.oled.sda_io_num = GPIO_NUM_1;
+    cfg.oled.scl_io_num = GPIO_NUM_2;
+    cfg.oled.i2c_addr = 0x3CU;
+    cfg.oled.height = BB_OLED_HEIGHT_32;
+    cfg.ui_task = ui_cfg;
+
+    ASSERT_EQ(bb_interface_init_with_config(&cfg), ESP_OK);
+    ASSERT_EQ(bb_interface_start(), ESP_OK);
+    ASSERT_EQ(g_mock_state.last_task_core_id, 0);
+    ASSERT_EQ(g_mock_state.last_task_prio, 2U);
+    ASSERT_EQ(g_mock_state.last_task_stack, 4096U);
+
+    bb_interface_status_t st = {
+        .state = BB_STATE_IDLE,
+        .imu_i2c_ok = true,
+        .imu_spi_ok = true,
+        .sd_ok = true,
+        .event_count = 3U,
+        .status_valid = true,
+        .sensor_health_explicit = true,
+        .imu_i2c_health = BB_SENSOR_HEALTH_OK,
+        .imu_spi_health = BB_SENSOR_HEALTH_INIT_ONLY
+    };
+    bb_interface_update_status(&st);
+
+    /* Run 1 periodic iteration via host mock -> 1 frame rendered */
+    g_mock_state.notify_iterations_before_exit = 1;
+    g_mock_state.task_exit_jmp_armed = true;
+    if (setjmp(g_mock_state.task_exit_jmp) == 0) {
+        g_mock_state.last_task_fn(g_mock_state.last_task_arg);
+    }
+    g_mock_state.task_exit_jmp_armed = false;
+
+    bb_ui_oled_stats_t stats = {0};
+    ASSERT_EQ(bb_interface_get_ui_stats(&stats), ESP_OK);
+    ASSERT_EQ(stats.frames_rendered, 1U);
+    ASSERT_EQ(stats.i2c_errors, 0U);
+    ASSERT_TRUE(stats.max_flush_us > 0U);
+    ASSERT_EQ(stats.stack_hwm_bytes, 1024U);
+    ASSERT_EQ(g_mock_state.task_delay_until_calls, 1);
+
+    /* Restart and inject I2C error on next status update -> isolated i2c_errors++ */
+    ASSERT_EQ(bb_interface_start(), ESP_OK);
+    st.event_count = 4U;
+    bb_interface_update_status(&st);
+    g_mock_state.notify_iterations_before_exit = 1;
+    g_mock_faults.i2c_tx_fail_on_call = g_mock_state.i2c_tx_calls + 1;
+    g_mock_faults.i2c_tx_ret = ESP_ERR_TIMEOUT;
+    g_mock_state.task_exit_jmp_armed = true;
+    if (setjmp(g_mock_state.task_exit_jmp) == 0) {
+        g_mock_state.last_task_fn(g_mock_state.last_task_arg);
+    }
+    g_mock_state.task_exit_jmp_armed = false;
+
+    ASSERT_EQ(bb_interface_get_ui_stats(&stats), ESP_OK);
+    ASSERT_EQ(stats.frames_rendered, 1U);
+    ASSERT_EQ(stats.i2c_errors, 1U);
+
+    ASSERT_EQ(bb_interface_deinit(), ESP_OK);
+    return 0;
+}
+
 int main(void)
 {
     printf("=== Black Box SSD1306 OLED Host/Mocked Test Suite ===\n");
@@ -205,6 +330,8 @@ int main(void)
     RUN_TEST(test_oled_owned_bus_rollback_and_comm_failure);
     RUN_TEST(test_oled_bounded_render_and_dirty_skip);
     RUN_TEST(test_interface_oled_unavailable_fallback);
+    RUN_TEST(test_oled_128x32_fb_bounds_and_i2c1_config);
+    RUN_TEST(test_oled_ui_task_config_and_periodic_stats);
 
     printf("\nSummary: %d passed, %d failed\n", g_passed, g_failed);
     return (g_failed == 0) ? 0 : 1;

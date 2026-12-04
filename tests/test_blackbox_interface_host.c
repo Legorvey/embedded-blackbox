@@ -189,7 +189,12 @@ static int test_normal_lifecycle_and_config_validation(void)
     ASSERT_EQ(bb_interface_init(), ESP_OK);
     ASSERT_EQ(g_mock_state.last_nvs_enable, 0);
     ASSERT_EQ(bb_interface_start(), ESP_OK);
-    ASSERT_EQ(g_mock_state.last_httpd_stack_size, 6144U);
+    ASSERT_EQ(g_mock_state.last_httpd_stack_size, 8192U);
+    ASSERT_EQ(g_mock_state.last_httpd_core_id, 0);
+    ASSERT_EQ(g_mock_state.last_httpd_priority, 5U);
+    ASSERT_EQ(g_mock_state.last_task_core_id, 0);
+    ASSERT_EQ(g_mock_state.last_task_prio, 2U);
+    ASSERT_EQ(g_mock_state.last_task_stack, 4096U);
     ASSERT_EQ(g_mock_state.httpd_reg_calls, 2);
 
     g_mock_state.seq_len = 0;
@@ -376,8 +381,8 @@ static int test_http_download_security_and_validation(void)
         mock_iface_reset_http_resp();
         ASSERT_EQ(dl->handler(&req), ESP_OK);
         ASSERT_EQ(strcmp(g_mock_state.resp_custom_status, "400 Bad Request"), 0);
-        ASSERT_EQ(g_mock_state.fopen_calls, 0);
-        ASSERT_EQ(g_mock_state.open_file_count, 0);
+        ASSERT_EQ(g_mock_state.reader_open_calls, 0);
+        ASSERT_EQ(bb_storage_get_active_reader_count(), 0U);
     }
 
     ASSERT_EQ(bb_interface_deinit(), ESP_OK);
@@ -407,7 +412,7 @@ static int test_http_download_valid_multi_chunk_and_crc(void)
     ASSERT_EQ(strcmp(g_mock_state.resp_content_disp, "attachment; filename=\"E000001A.CSV\""), 0);
     ASSERT_TRUE(g_mock_state.resp_chunk_calls >= 5);
     ASSERT_TRUE(g_mock_state.resp_chunk_terminated);
-    ASSERT_EQ(g_mock_state.open_file_count, 0);
+    ASSERT_EQ(bb_storage_get_active_reader_count(), 0U);
     ASSERT_EQ(bb_interface_get_active_download_count(), 0U);
 
     /* Compare streamed HTTP bytes byte-for-byte with file on disk */
@@ -439,42 +444,35 @@ static int test_http_download_errors_and_cleanup(void)
     mock_iface_reset_http_resp();
     ASSERT_EQ(dl->handler(&req_missing), ESP_OK);
     ASSERT_EQ(strcmp(g_mock_state.resp_custom_status, "404 Not Found"), 0);
-    ASSERT_EQ(g_mock_state.open_file_count, 0);
+    ASSERT_EQ(bb_storage_get_active_reader_count(), 0U);
 
-    /* Non-regular file -> 404 + closed */
+    /* Open-file / reader-lease limit -> 503 */
     httpd_req_t req_ok = { .query_str = "file=E0000002.CSV" };
     mock_iface_reset_http_resp();
-    g_mock_faults.is_regular_override = 0;
-    ASSERT_EQ(dl->handler(&req_ok), ESP_OK);
-    ASSERT_EQ(strcmp(g_mock_state.resp_custom_status, "404 Not Found"), 0);
-    ASSERT_EQ(g_mock_state.open_file_count, 0);
-    g_mock_faults.is_regular_override = -1;
-
-    /* Open-file limit (ENFILE) -> 503 */
-    mock_iface_reset_http_resp();
-    g_mock_faults.fopen_fail_errno = ENFILE;
+    g_mock_faults.reader_open_override_err = ESP_ERR_NO_MEM;
     ASSERT_EQ(dl->handler(&req_ok), ESP_OK);
     ASSERT_EQ(strcmp(g_mock_state.resp_custom_status, "503 Service Unavailable"), 0);
-    ASSERT_EQ(g_mock_state.open_file_count, 0);
-    g_mock_faults.fopen_fail_errno = 0;
+    ASSERT_EQ(bb_storage_get_active_reader_count(), 0U);
+    g_mock_faults.reader_open_override_err = ESP_OK;
 
-    /* Mid-stream read failure (after chunk 1) -> returns ESP_FAIL, NO 0-chunk, closes FILE* */
+    /* Mid-stream read failure (after chunk 1) -> returns ESP_FAIL, NO 0-chunk, releases reader */
     mock_iface_reset_http_resp();
-    g_mock_state.fread_calls = 0;
-    g_mock_faults.fread_fail_after_calls = 2;
+    g_mock_state.reader_read_calls = 0;
+    g_mock_faults.reader_read_fail_after_calls = 2;
+    g_mock_faults.reader_read_fail_ret = ESP_FAIL;
     ASSERT_EQ(dl->handler(&req_ok), ESP_FAIL);
     ASSERT_TRUE(!g_mock_state.resp_chunk_terminated);
-    ASSERT_EQ(g_mock_state.open_file_count, 0);
+    ASSERT_EQ(bb_storage_get_active_reader_count(), 0U);
     ASSERT_EQ(bb_interface_get_active_download_count(), 0U);
-    g_mock_faults.fread_fail_after_calls = 0;
+    g_mock_faults.reader_read_fail_after_calls = 0;
 
-    /* Mid-stream client disconnect / send failure on chunk 2 -> returns send err, closes FILE* */
+    /* Mid-stream client disconnect / send failure on chunk 2 -> returns send err, releases reader */
     mock_iface_reset_http_resp();
     g_mock_faults.httpd_chunk_fail_on_call = 2;
     g_mock_faults.httpd_chunk_fail_ret = ESP_ERR_HTTPD_RESP_SEND;
     ASSERT_EQ(dl->handler(&req_ok), ESP_ERR_HTTPD_RESP_SEND);
     ASSERT_TRUE(!g_mock_state.resp_chunk_terminated);
-    ASSERT_EQ(g_mock_state.open_file_count, 0);
+    ASSERT_EQ(bb_storage_get_active_reader_count(), 0U);
     ASSERT_EQ(bb_interface_get_active_download_count(), 0U);
     g_mock_faults.httpd_chunk_fail_on_call = 0;
 
@@ -483,7 +481,7 @@ static int test_http_download_errors_and_cleanup(void)
     mock_iface_reset_http_resp();
     ASSERT_EQ(dl->handler(&req_ok), ESP_OK);
     ASSERT_EQ(strcmp(g_mock_state.resp_custom_status, "503 Service Unavailable"), 0);
-    ASSERT_EQ(g_mock_state.open_file_count, 0);
+    ASSERT_EQ(bb_storage_get_active_reader_count(), 0U);
 
     ASSERT_EQ(bb_interface_deinit(), ESP_OK);
     clean_test_sd_dir();
@@ -518,7 +516,7 @@ static int test_quiesce_coordination_mid_stream(void)
     /* Quiesce aborted stream on iteration 2 after chunk 1 was sent */
     ASSERT_EQ(dl->handler(&req), ESP_ERR_INVALID_STATE);
     ASSERT_EQ(cb_fired, 1);
-    ASSERT_EQ(g_mock_state.open_file_count, 0);
+    ASSERT_EQ(bb_storage_get_active_reader_count(), 0U);
     ASSERT_EQ(bb_interface_get_active_download_count(), 0U);
     ASSERT_TRUE(!g_mock_state.resp_chunk_terminated);
 
@@ -533,7 +531,7 @@ static int test_quiesce_coordination_mid_stream(void)
     mock_iface_reset_http_resp();
     ASSERT_EQ(dl->handler(&req), ESP_OK);
     ASSERT_TRUE(g_mock_state.resp_chunk_terminated);
-    ASSERT_EQ(g_mock_state.open_file_count, 0);
+    ASSERT_EQ(bb_storage_get_active_reader_count(), 0U);
 
     ASSERT_EQ(bb_interface_deinit(), ESP_OK);
     clean_test_sd_dir();
@@ -576,9 +574,99 @@ static int test_wifi_tracking_and_led_ui_task(void)
     return 0;
 }
 
+/* 11. Status snapshot consistency, unavailable telemetry & write duration display */
+static int test_status_snapshot_and_unavailable_telemetry(void)
+{
+    ASSERT_EQ(init_iface_with_test_sd(), 0);
+    const httpd_uri_t *root = mock_iface_find_uri("/");
+    ASSERT_TRUE(root != NULL);
+
+    /* Before Core/main pushes status, telemetry must report UNAVAILABLE (no fake zero/healthy) */
+    httpd_req_t req = {0};
+    mock_iface_reset_http_resp();
+    ASSERT_EQ(root->handler(&req), ESP_OK);
+    ASSERT_TRUE(strstr(g_mock_state.resp_body, "UNAVAILABLE") != NULL);
+    ASSERT_TRUE(strstr(g_mock_state.resp_body, "Unavailable") != NULL);
+    ASSERT_TRUE(strstr(g_mock_state.resp_body, "microSD Storage unavailable or unmounted") != NULL);
+
+    /* Mount Storage and write one event -> dashboard shows write duration */
+    ASSERT_EQ(mount_host_storage(), ESP_OK);
+    ASSERT_EQ(write_host_event(1U, 3U, NULL, 0U), ESP_OK);
+
+    bb_interface_status_t st = {
+        .state = BB_STATE_IDLE,
+        .imu_i2c_ok = false,
+        .imu_spi_ok = true,
+        .sd_ok = true,
+        .event_count = 1U,
+        .status_valid = true,
+        .sensor_health_explicit = true,
+        .imu_i2c_health = BB_SENSOR_HEALTH_INIT_ONLY,
+        .imu_spi_health = BB_SENSOR_HEALTH_OK
+    };
+    bb_interface_update_status(&st);
+
+    mock_iface_reset_http_resp();
+    ASSERT_EQ(root->handler(&req), ESP_OK);
+    ASSERT_TRUE(strstr(g_mock_state.resp_body, "INIT ONLY") != NULL);
+    ASSERT_TRUE(strstr(g_mock_state.resp_body, "Last:") != NULL);
+    ASSERT_TRUE(strstr(g_mock_state.resp_body, "Max:") != NULL);
+
+    ASSERT_EQ(bb_interface_deinit(), ESP_OK);
+    clean_test_sd_dir();
+    (void)bb_storage_deinit();
+    return 0;
+}
+
+/* 12. Duplicate init/start rejection & real Storage reader-lease writer reservation */
+static int test_duplicate_init_start_and_reader_lease_slot_cap(void)
+{
+    (void)bb_storage_deinit();
+    ASSERT_TRUE(test_mkdir(TEST_SD_DIR) == 0 || errno == EEXIST);
+    clean_test_sd_dir();
+
+    bb_storage_config_t sd_cfg = BB_STORAGE_CONFIG_DEFAULT();
+    sd_cfg.mount_point = TEST_SD_DIR;
+    sd_cfg.host_id = SPI2_HOST;
+    sd_cfg.gpio_mosi = 11;
+    sd_cfg.gpio_miso = 13;
+    sd_cfg.gpio_sclk = 12;
+    sd_cfg.gpio_cs = 10;
+    sd_cfg.max_open_files = 2; /* Reserves 1 slot for writer -> max 1 reader */
+    ASSERT_EQ(bb_storage_init(&sd_cfg), ESP_OK);
+    ASSERT_EQ(write_host_event(1U, 5U, NULL, 0U), ESP_OK);
+
+    bb_interface_config_t cfg = BB_INTERFACE_CONFIG_DEFAULT();
+    cfg.storage_mount_point = TEST_SD_DIR;
+    ASSERT_EQ(bb_interface_init_with_config(&cfg), ESP_OK);
+    ASSERT_EQ(bb_interface_init_with_config(&cfg), ESP_ERR_INVALID_STATE);
+    ASSERT_EQ(bb_interface_start(), ESP_OK);
+    ASSERT_EQ(bb_interface_start(), ESP_ERR_INVALID_STATE);
+
+    /* Hold the 1 permitted reader lease -> HTTP download must get 503 */
+    bb_storage_event_reader_t *held_reader = NULL;
+    ASSERT_EQ(bb_storage_open_completed_event("E0000001.CSV", &held_reader, NULL), ESP_OK);
+    ASSERT_EQ(bb_storage_get_active_reader_count(), 1U);
+
+    const httpd_uri_t *dl = mock_iface_find_uri("/download");
+    ASSERT_TRUE(dl != NULL);
+    httpd_req_t req = { .query_str = "file=E0000001.CSV" };
+    mock_iface_reset_http_resp();
+    ASSERT_EQ(dl->handler(&req), ESP_OK);
+    ASSERT_EQ(strcmp(g_mock_state.resp_custom_status, "503 Service Unavailable"), 0);
+
+    ASSERT_EQ(bb_storage_close_event_reader(held_reader), ESP_OK);
+    ASSERT_EQ(bb_storage_get_active_reader_count(), 0U);
+
+    ASSERT_EQ(bb_interface_deinit(), ESP_OK);
+    clean_test_sd_dir();
+    (void)bb_storage_deinit();
+    return 0;
+}
+
 int main(void)
 {
-    printf("=== Black Box Phase 10 Interface & Storage-HTTP Host Test Suite ===\n");
+    printf("=== Black Box Phase 15D Interface & Storage-HTTP Host Test Suite ===\n");
     RUN_TEST(test_status_api_and_validation);
     RUN_TEST(test_normal_lifecycle_and_config_validation);
     RUN_TEST(test_shared_event_loop_and_rollbacks);
@@ -589,6 +677,8 @@ int main(void)
     RUN_TEST(test_http_download_errors_and_cleanup);
     RUN_TEST(test_quiesce_coordination_mid_stream);
     RUN_TEST(test_wifi_tracking_and_led_ui_task);
+    RUN_TEST(test_status_snapshot_and_unavailable_telemetry);
+    RUN_TEST(test_duplicate_init_start_and_reader_lease_slot_cap);
 
     printf("\nSummary: %d passed, %d failed\n", g_passed, g_failed);
     return (g_failed == 0) ? 0 : 1;

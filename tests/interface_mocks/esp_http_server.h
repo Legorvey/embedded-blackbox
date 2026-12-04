@@ -48,9 +48,11 @@ typedef struct {
     size_t stack_size;
     uint16_t max_uri_handlers;
     bool lru_purge_enable;
+    int core_id;
+    unsigned int task_priority;
 } httpd_config_t;
 
-#define HTTPD_DEFAULT_CONFIG() { .stack_size = 4096U, .max_uri_handlers = 8, .lru_purge_enable = false }
+#define HTTPD_DEFAULT_CONFIG() { .stack_size = 4096U, .max_uri_handlers = 8, .lru_purge_enable = false, .core_id = 0, .task_priority = 5U }
 
 esp_err_t httpd_start(httpd_handle_t *handle, const httpd_config_t *config);
 esp_err_t httpd_stop(httpd_handle_t handle);
