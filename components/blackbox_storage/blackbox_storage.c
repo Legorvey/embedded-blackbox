@@ -1895,6 +1895,90 @@ esp_err_t bb_storage_list_completed_events(char out_filenames[][BB_STORAGE_MAX_F
     return ESP_OK;
 }
 
+esp_err_t bb_storage_get_event_id_state(uint32_t *out_max_event_id,
+                                        uint32_t *out_next_event_id)
+{
+    uint32_t max_id = 0UL;
+
+    if (out_max_event_id == NULL && out_next_event_id == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    bb_lock();
+    if (!s_ctx.initialized || s_ctx.unmounting) {
+        bb_unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+
+#if defined(BB_STORAGE_HOST_TEST) && defined(_WIN32)
+    {
+        char pattern[BB_STORAGE_MAX_PATH_LEN];
+        struct _finddata_t fileinfo;
+        intptr_t handle;
+
+        if (!join_mount_filename(s_ctx.mount_point, "*.*", pattern, sizeof(pattern))) {
+            bb_unlock();
+            return ESP_FAIL;
+        }
+        handle = _findfirst(pattern, &fileinfo);
+        if (handle == -1) {
+            bb_unlock();
+            return ESP_FAIL;
+        }
+        do {
+            if ((fileinfo.attrib & FILE_ATTRIBUTE_DIRECTORY) == 0U &&
+                bb_storage_is_completed_event_filename(fileinfo.name)) {
+                unsigned long parsed = strtoul(&fileinfo.name[1], NULL, 16);
+                if (parsed >= 1UL && parsed <= BB_STORAGE_MAX_EVENT_ID &&
+                    (uint32_t)parsed > max_id) {
+                    max_id = (uint32_t)parsed;
+                }
+            }
+        } while (_findnext(handle, &fileinfo) == 0);
+        _findclose(handle);
+    }
+#else
+    {
+        DIR *dir = opendir(s_ctx.mount_point);
+        struct dirent *entry;
+        if (dir == NULL) {
+            bb_unlock();
+            return ESP_FAIL;
+        }
+        while ((entry = readdir(dir)) != NULL) {
+            if (bb_storage_is_completed_event_filename(entry->d_name)) {
+                char entry_path[BB_STORAGE_MAX_PATH_LEN];
+                struct stat st;
+                unsigned long parsed;
+                if (!join_mount_filename(s_ctx.mount_point, entry->d_name,
+                                         entry_path, sizeof(entry_path))) {
+                    continue;
+                }
+                if (stat(entry_path, &st) != 0 || !S_ISREG(st.st_mode)) {
+                    continue;
+                }
+                parsed = strtoul(&entry->d_name[1], NULL, 16);
+                if (parsed >= 1UL && parsed <= BB_STORAGE_MAX_EVENT_ID &&
+                    (uint32_t)parsed > max_id) {
+                    max_id = (uint32_t)parsed;
+                }
+            }
+        }
+        closedir(dir);
+    }
+#endif
+
+    bb_unlock();
+
+    if (out_max_event_id != NULL) {
+        *out_max_event_id = max_id;
+    }
+    if (out_next_event_id != NULL) {
+        *out_next_event_id = (max_id >= BB_STORAGE_MAX_EVENT_ID) ? 0UL : (max_id + 1UL);
+    }
+    return ESP_OK;
+}
+
 esp_err_t bb_storage_self_test(void)
 {
     static const bb_storage_sample_t test_samples[2] = {

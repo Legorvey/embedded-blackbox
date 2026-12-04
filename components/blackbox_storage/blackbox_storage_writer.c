@@ -62,13 +62,15 @@ esp_err_t bb_storage_writer_convert_request(const bb_write_req_t *req,
         dst->accel_x_mg  = src->accel_mg[0];
         dst->accel_y_mg  = src->accel_mg[1];
         dst->accel_z_mg  = src->accel_mg[2];
-        /*
-         * Canonical bb_sample_t (blackbox_core.h) currently retains accel_mg[3] only.
-         * Gyroscope retention through Core is deferred until Phase 15E / upstream sync.
-         */
-        dst->gyro_x_mdps = 0;
-        dst->gyro_y_mdps = 0;
-        dst->gyro_z_mdps = 0;
+        if (src->gyro_valid != 0U) {
+            dst->gyro_x_mdps = src->gyro_mdps[0];
+            dst->gyro_y_mdps = src->gyro_mdps[1];
+            dst->gyro_z_mdps = src->gyro_mdps[2];
+        } else {
+            dst->gyro_x_mdps = 0;
+            dst->gyro_y_mdps = 0;
+            dst->gyro_z_mdps = 0;
+        }
     }
 
     if (req->job.count > (req->job.pre_count + 1U)) {
@@ -128,7 +130,7 @@ esp_err_t bb_storage_writer_process_request(const bb_write_req_t *req,
 
 #ifndef BB_STORAGE_HOST_TEST
 
-/* Static staging buffer kept outside the 8192 B writer task stack (40,960 B). */
+/* Static staging buffer kept outside the 8192 B writer task stack (801 * 40 B = 32,040 B). */
 static bb_storage_sample_t s_writer_samples[BB_STORAGE_WRITER_STATIC_CAPACITY];
 
 static portMUX_TYPE s_writer_lock = portMUX_INITIALIZER_UNLOCKED;

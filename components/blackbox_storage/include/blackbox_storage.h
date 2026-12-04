@@ -470,6 +470,24 @@ esp_err_t bb_storage_list_completed_events(char out_filenames[][BB_STORAGE_MAX_F
                                            size_t *out_count);
 
 /**
+ * @brief Scan all finalized `E<7HEX>.CSV` files on Storage to determine event ID continuity.
+ *
+ * Scans the entire mount directory without a truncation cap so reboot-safe event ID
+ * continuation never misses higher-numbered files when >128 events exist.
+ *
+ * @param[out] out_max_event_id  Optional; receives highest finalized ID found (0 if empty).
+ * @param[out] out_next_event_id Optional; receives next safe ID (`1` if empty, `max + 1`,
+ *                               or `0` when `BB_STORAGE_MAX_EVENT_ID` is exhausted).
+ * @return
+ *   - `ESP_OK` on success
+ *   - `ESP_ERR_INVALID_ARG` if both output pointers are NULL
+ *   - `ESP_ERR_INVALID_STATE` if storage is not mounted or unmounting
+ *   - `ESP_FAIL` if mount directory cannot be opened
+ */
+esp_err_t bb_storage_get_event_id_state(uint32_t *out_max_event_id,
+                                        uint32_t *out_next_event_id);
+
+/**
  * @brief Run a non-destructive read/write/verify self-test on the mounted microSD card.
  *
  * Holds the internal mutex for the full duration and uses dedicated internal paths

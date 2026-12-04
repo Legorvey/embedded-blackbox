@@ -16,18 +16,19 @@ extern "C" {
  * @brief Static staging buffer capacity (in samples) owned by blackbox_storage_writer.
  *
  * Kept in static BSS outside the 8192 B writer task stack.
- * Accounting: 1024 * sizeof(bb_storage_sample_t) (40 B) = 40,960 B.
+ * Accounting: 801 * sizeof(bb_storage_sample_t) (40 B) = 32,040 B, matching
+ * BB_EVENT_CAPACITY (400 pre + 1 trigger + 400 post).
  */
 #ifndef BB_STORAGE_WRITER_STATIC_CAPACITY
-#define BB_STORAGE_WRITER_STATIC_CAPACITY 1024U
+#define BB_STORAGE_WRITER_STATIC_CAPACITY 801U
 #endif
 
 /**
  * @brief Convert an immutable Core write request into a Storage event record.
  *
- * Preserves request metadata, trigger flags, sample rate, and sensor IDs
- * (1=MPU6050, 2=ADXL345, 3=BMI160). Zero-fills gyroscope fields because
- * canonical bb_sample_t currently stores accel_mg[3] only.
+ * Preserves request metadata, trigger flags, sample rate, sensor IDs
+ * (1=MPU6050, 2=ADXL345, 3=BMI160), and 6-axis gyroscope values when
+ * `src->gyro_valid != 0` (zero-fills gyro when `src->gyro_valid == 0`, e.g. ADXL345).
  */
 esp_err_t bb_storage_writer_convert_request(const bb_write_req_t *req,
                                             bb_storage_sample_t *scratch_buf,
