@@ -1361,6 +1361,74 @@ static int test_write_duration_timing_statistics(void)
     return 1;
 }
 
+static int test_event_id_continuity_unbounded_scan(void)
+{
+    uint32_t max_id = 99UL;
+    uint32_t next_id = 99UL;
+    bb_storage_config_t cfg = BB_STORAGE_CONFIG_DEFAULT();
+    cfg.mount_point = TEST_MOUNT_DIR;
+    cfg.host_id = SPI2_HOST;
+    cfg.gpio_mosi = 11;
+    cfg.gpio_miso = 13;
+    cfg.gpio_sclk = 12;
+    cfg.gpio_cs   = 10;
+
+    reset_test_env();
+    TEST_ASSERT(bb_storage_get_event_id_state(&max_id, &next_id) == ESP_ERR_INVALID_STATE,
+                "uninitialized storage rejects get_event_id_state");
+
+    TEST_ASSERT(bb_storage_init(&cfg) == ESP_OK, "init succeeds");
+    TEST_ASSERT(bb_storage_get_event_id_state(NULL, NULL) == ESP_ERR_INVALID_ARG,
+                "both NULL pointers rejected");
+    TEST_ASSERT(bb_storage_get_event_id_state(&max_id, &next_id) == ESP_OK &&
+                max_id == 0UL && next_id == 1UL,
+                "empty storage starts at max=0, next=1");
+
+    /* Create >128 finalized files + malformed + .TMP + E0000000.CSV to verify unbounded scan */
+    for (uint32_t i = 1UL; i <= 140UL; i++) {
+        char path[BB_STORAGE_MAX_PATH_LEN];
+        TEST_ASSERT(bb_storage_build_event_paths(TEST_MOUNT_DIR, i, NULL, 0U, path, sizeof(path)) == ESP_OK,
+                    "build path");
+        FILE *fp = fopen(path, "wb");
+        TEST_ASSERT(fp != NULL, "create finalized dummy file");
+        fclose(fp);
+    }
+    {
+        char p_tmp[64], p_bad[64], p_zero[64];
+        snprintf(p_tmp, sizeof(p_tmp), "%s/E00000FF.TMP", TEST_MOUNT_DIR);
+        snprintf(p_bad, sizeof(p_bad), "%s/BADNAME.CSV", TEST_MOUNT_DIR);
+        snprintf(p_zero, sizeof(p_zero), "%s/E0000000.CSV", TEST_MOUNT_DIR);
+        FILE *fp_tmp = fopen(p_tmp, "wb");
+        FILE *fp_bad = fopen(p_bad, "wb");
+        FILE *fp_zero = fopen(p_zero, "wb");
+        TEST_ASSERT(fp_tmp != NULL && fp_bad != NULL && fp_zero != NULL, "create ignored files");
+        fclose(fp_tmp);
+        fclose(fp_bad);
+        fclose(fp_zero);
+    }
+
+    TEST_ASSERT(bb_storage_get_event_id_state(&max_id, &next_id) == ESP_OK &&
+                max_id == 140UL && next_id == 141UL,
+                "unbounded scan finds max=140 (>128) and ignores .TMP/malformed/E0");
+
+    /* Exhaustion at BB_STORAGE_MAX_EVENT_ID */
+    {
+        char max_path[BB_STORAGE_MAX_PATH_LEN];
+        TEST_ASSERT(bb_storage_build_event_paths(TEST_MOUNT_DIR, BB_STORAGE_MAX_EVENT_ID,
+                                                 NULL, 0U, max_path, sizeof(max_path)) == ESP_OK,
+                    "build max path");
+        FILE *fp_max = fopen(max_path, "wb");
+        TEST_ASSERT(fp_max != NULL, "create max id file");
+        fclose(fp_max);
+    }
+    TEST_ASSERT(bb_storage_get_event_id_state(&max_id, &next_id) == ESP_OK &&
+                max_id == BB_STORAGE_MAX_EVENT_ID && next_id == 0UL,
+                "max event id exhaustion reports next_id=0");
+
+    TEST_ASSERT(bb_storage_deinit() == ESP_OK, "deinit succeeds");
+    return 1;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -1382,6 +1450,7 @@ int main(void)
     RUN_TEST(test_fault_injection_writer_failure_and_recovery);
     RUN_TEST(test_fault_injection_reader_lease_during_write_failure);
     RUN_TEST(test_write_duration_timing_statistics);
+    RUN_TEST(test_event_id_continuity_unbounded_scan);
 #ifdef _WIN32
     RUN_TEST(test_concurrent_multithreaded_access);
 #endif

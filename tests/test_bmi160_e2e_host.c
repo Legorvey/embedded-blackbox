@@ -48,20 +48,20 @@ int main(void)
                         event_mem, 16U) == BB_OK);
 
     /* 2. Feed pre-trigger MPU6050 (BB_SENSOR_0) and BMI160 (BB_SENSOR_1) samples */
-    bb_sample_t s0 = { BB_SENSOR_0, 1U, 1000000ULL, { 10, -20, 1000 } };
-    bb_sample_t s1 = { BB_SENSOR_1, 1U, 1010000ULL, { -150, 250, 980 } };
+    bb_sample_t s0 = { .sensor = BB_SENSOR_0, .valid = 1U, .timestamp_us = 1000000ULL, .accel_mg = { 10, -20, 1000 } };
+    bb_sample_t s1 = { .sensor = BB_SENSOR_1, .valid = 1U, .timestamp_us = 1010000ULL, .accel_mg = { -150, 250, 980 } };
     assert(bb_ingest(&core, &s0) == BB_OK);
     assert(bb_ingest(&core, &s1) == BB_OK);
 
     /* 3. Trigger on BMI160 (2 consecutive samples >= 1500 mg) */
-    bb_sample_t t1 = { BB_SENSOR_1, 1U, 1020000ULL, { 1800, -300, 990 } };
-    bb_sample_t t2 = { BB_SENSOR_1, 1U, 1030000ULL, { 2100, -400, 1010 } };
+    bb_sample_t t1 = { .sensor = BB_SENSOR_1, .valid = 1U, .timestamp_us = 1020000ULL, .accel_mg = { 1800, -300, 990 } };
+    bb_sample_t t2 = { .sensor = BB_SENSOR_1, .valid = 1U, .timestamp_us = 1030000ULL, .accel_mg = { 2100, -400, 1010 } };
     assert(bb_ingest(&core, &t1) == BB_OK);
     assert(bb_ingest(&core, &t2) == BB_OK);
 
     /* 4. Post-trigger BMI160 & MPU6050 samples */
-    bb_sample_t p1 = { BB_SENSOR_1, 1U, 1040000ULL, { -500, 120, 995 } };
-    bb_sample_t p2 = { BB_SENSOR_0, 1U, 1050000ULL, { 15, -10, 1002 } };
+    bb_sample_t p1 = { .sensor = BB_SENSOR_1, .valid = 1U, .timestamp_us = 1040000ULL, .accel_mg = { -500, 120, 995 } };
+    bb_sample_t p2 = { .sensor = BB_SENSOR_0, .valid = 1U, .timestamp_us = 1050000ULL, .accel_mg = { 15, -10, 1002 } };
     assert(bb_ingest(&core, &p1) == BB_OK);
     assert(bb_ingest(&core, &p2) == BB_OK);
 

@@ -26,7 +26,8 @@ static int64_t contracts_fake_now_us(void *ctx)
 
 int main(void)
 {
-    /* 1. Verify bb_sample_msg_t size, alignment, and 6-axis preservation */
+    /* 1. Verify bb_sample_msg_t and bb_sample_t size, alignment, and 6-axis preservation */
+    assert(sizeof(bb_sample_t) == 40U);
     assert(sizeof(bb_sample_msg_t) == 48U);
     assert(offsetof(bb_sample_msg_t, acq_timestamp_us) == 8U);
     assert(offsetof(bb_sample_msg_t, accel_mg) == 16U);
@@ -143,11 +144,14 @@ int main(void)
     acq_stats.missed_deadlines = 1U;
     assert(acq_stats.read_attempts == 10ULL && acq_stats.missed_deadlines == 1U);
 
-    /* 6. Verify Storage writer request conversion, sensor IDs, timing, and fault handling */
+    /* 6. Verify Storage writer request conversion, 6-axis gyro, sensor IDs, timing, and fault handling */
     bb_sample_t core_samples[3] = {
-        { BB_SENSOR_0, 1U, 190000ULL, { 10, -20, 1000 } },
-        { BB_SENSOR_1, 1U, 200000ULL, { 2100, -100, 980 } },
-        { BB_SENSOR_1, 1U, 210000ULL, { -450, 90, 1005 } }
+        { .sensor = BB_SENSOR_0, .valid = 1U, .gyro_valid = 1U, .timestamp_us = 190000ULL,
+          .accel_mg = { 10, -20, 1000 }, .gyro_mdps = { -15000, 2500, -750 } },
+        { .sensor = BB_SENSOR_1, .valid = 1U, .gyro_valid = 1U, .timestamp_us = 200000ULL,
+          .accel_mg = { 2100, -100, 980 }, .gyro_mdps = { 82000, -41000, 1250 } },
+        { .sensor = BB_SENSOR_1, .valid = 1U, .gyro_valid = 0U, .timestamp_us = 210000ULL,
+          .accel_mg = { -450, 90, 1005 }, .gyro_mdps = { 999, 999, 999 } }
     };
     bb_storage_sample_t scratch[4];
     bb_event_record_t rec;
@@ -182,7 +186,9 @@ int main(void)
     assert(scratch[1].sensor_id == 3U && scratch[1].offset_ms == 0);
     assert(scratch[2].sensor_id == 3U && scratch[2].offset_ms == 10);
     assert(scratch[1].accel_x_mg == 2100 && scratch[2].accel_x_mg == -450);
-    assert(scratch[1].gyro_x_mdps == 0 && scratch[1].gyro_y_mdps == 0 && scratch[1].gyro_z_mdps == 0);
+    assert(scratch[0].gyro_x_mdps == -15000 && scratch[0].gyro_y_mdps == 2500 && scratch[0].gyro_z_mdps == -750);
+    assert(scratch[1].gyro_x_mdps == 82000 && scratch[1].gyro_y_mdps == -41000 && scratch[1].gyro_z_mdps == 1250);
+    assert(scratch[2].gyro_x_mdps == 0 && scratch[2].gyro_y_mdps == 0 && scratch[2].gyro_z_mdps == 0);
 
     /* Preserve historical ADXL345 = 2 mapping */
     wreq.sensor1_storage_id = (uint8_t)BB_SENSOR_ADXL345_SPI;
@@ -195,6 +201,8 @@ int main(void)
     /* End-to-end writer request processing with deterministic clock & fault injection */
     bb_storage_test_reset_faults();
     (void)bb_storage_deinit();
+    remove("./build_test_contracts_sd/E000000A.CSV");
+    remove("./build_test_contracts_sd/E000000B.CSV");
     bb_storage_config_t scfg = BB_STORAGE_CONFIG_DEFAULT();
     scfg.mount_point = "./build_test_contracts_sd";
     scfg.host_id = SPI2_HOST;
