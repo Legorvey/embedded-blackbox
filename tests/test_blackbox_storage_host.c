@@ -1054,6 +1054,313 @@ static int test_reader_lease_and_deinit_safety(void)
     return 1;
 }
 
+/* =========================================================================
+ * Test 10: Phase 15B Case A - Writer Failure & Recovery
+ * ========================================================================= */
+static int test_fault_injection_writer_failure_and_recovery(void)
+{
+    static const bb_storage_sample_t samples[3] = {
+        { 6000000ULL, -10, (uint8_t)BB_SENSOR_MPU6050_I2C,   12,  -18, 1002, 40, -15, 8 },
+        { 6010000ULL,   0, (uint8_t)BB_SENSOR_BMI160_SPI,  2200, -120,  995,  0,   0, 0 },
+        { 6020000ULL,  10, (uint8_t)BB_SENSOR_ADXL345_SPI,  320,  -45, 1008,  0,   0, 0 }
+    };
+    bb_storage_config_t cfg = make_valid_test_config();
+    bb_storage_test_faults_t faults;
+    bb_storage_stats_t stats;
+    bb_event_record_t ev;
+    char final_path[BB_STORAGE_MAX_PATH_LEN];
+    size_t count = 99U;
+    size_t i;
+
+    reset_test_env();
+    TEST_ASSERT(bb_storage_init(&cfg) == ESP_OK, "init succeeds");
+
+    memset(&ev, 0, sizeof(ev));
+    ev.format_version       = BB_STORAGE_FORMAT_VERSION;
+    ev.sample_rate_hz       = 100U;
+    ev.trigger_timestamp_us = 6010000ULL;
+    ev.flags                = (uint32_t)BB_EVENT_FLAG_TRIG_SPI;
+    ev.pre_event_samples    = 1U;
+    ev.post_event_samples   = 1U;
+    ev.sample_count         = 3U;
+    ev.samples              = samples;
+
+    for (i = 0U; i < 6U; i++) {
+        char tmp_path[BB_STORAGE_MAX_PATH_LEN];
+        char csv_path[BB_STORAGE_MAX_PATH_LEN];
+        esp_err_t expected_err = ESP_FAIL;
+        bb_storage_status_t expected_status = BB_STORAGE_STATUS_WRITE_ERROR;
+
+        ev.event_id = 0x200UL + (uint32_t)i;
+        bb_storage_test_reset_faults();
+        memset(&faults, 0, sizeof(faults));
+        faults.mock_total_bytes = 16ULL * 1024ULL * 1024ULL;
+        faults.mock_free_bytes  = 12ULL * 1024ULL * 1024ULL;
+
+        switch (i) {
+            case 0: faults.fail_write_io = true; faults.fail_after_samples = 1U; break;
+            case 1: faults.fail_fflush = true; break;
+            case 2: faults.fail_fsync = true; break;
+            case 3: faults.fail_fclose = true; break;
+            case 4: faults.fail_rename = true; break;
+            case 5: faults.fail_rename_enospc = true; expected_err = ESP_ERR_NO_MEM; expected_status = BB_STORAGE_STATUS_FULL; break;
+        }
+        bb_storage_test_set_faults(&faults);
+
+        strcpy(final_path, "STALE");
+        TEST_ASSERT(bb_storage_write_event(&ev, final_path, sizeof(final_path)) == expected_err,
+                    "injected write failure returns expected error");
+        TEST_ASSERT(final_path[0] == '\0', "final_path cleared on failure");
+        TEST_ASSERT(bb_storage_get_status() == expected_status,
+                    "status reflects failure mode");
+
+        TEST_ASSERT(bb_storage_build_event_paths(TEST_MOUNT_DIR, ev.event_id,
+                                                 tmp_path, sizeof(tmp_path),
+                                                 csv_path, sizeof(csv_path)) == ESP_OK,
+                    "build paths");
+        TEST_ASSERT(bb_storage_verify_event_file(tmp_path, 0UL, 0U) == ESP_ERR_NOT_FOUND,
+                    "temporary .TMP file cleaned up");
+        TEST_ASSERT(bb_storage_verify_event_file(csv_path, 0UL, 0U) == ESP_ERR_NOT_FOUND,
+                    "no finalized .CSV on failure");
+
+        /* Mutex must not be leaked: subsequent stats and listing calls succeed immediately */
+        TEST_ASSERT(bb_storage_get_stats(&stats) == ESP_OK, "get_stats succeeds after failure");
+        TEST_ASSERT(stats.write_failures == (uint32_t)(i + 1U), "write_failures incremented");
+        TEST_ASSERT(bb_storage_list_completed_events(NULL, 0U, &count) == ESP_OK && count == 0U,
+                    "completed event count remains 0");
+    }
+
+    /* Recovery: clear faults and persist a valid subsequent event */
+    bb_storage_test_reset_faults();
+    ev.event_id = 0x210UL;
+    TEST_ASSERT(bb_storage_write_event(&ev, final_path, sizeof(final_path)) == ESP_OK,
+                "subsequent valid write succeeds");
+    TEST_ASSERT(bb_storage_get_status() == BB_STORAGE_STATUS_READY,
+                "status recovers to READY");
+    TEST_ASSERT(bb_storage_verify_event_file(final_path, 0x210UL, 3U) == ESP_OK,
+                "recovered event verifies cleanly");
+    TEST_ASSERT(bb_storage_get_stats(&stats) == ESP_OK && stats.events_written == 1UL,
+                "events_written == 1 after recovery");
+    TEST_ASSERT(bb_storage_deinit() == ESP_OK, "deinit succeeds");
+    return 1;
+}
+
+/* =========================================================================
+ * Test 11: Phase 15B Case B - Reader Lease Held During Write Failure
+ * ========================================================================= */
+static int test_fault_injection_reader_lease_during_write_failure(void)
+{
+    static const bb_storage_sample_t samples[2] = {
+        { 7000000ULL, -10, (uint8_t)BB_SENSOR_MPU6050_I2C,  100, -50, 990, 10, 20, 30 },
+        { 7010000ULL,   0, (uint8_t)BB_SENSOR_BMI160_SPI,  2500,  80, 1010, 0,  0,  0 }
+    };
+    bb_storage_config_t cfg = make_valid_test_config();
+    bb_storage_test_faults_t faults;
+    bb_event_record_t ev;
+    bb_storage_event_reader_t *r1 = NULL;
+    char existing_path[BB_STORAGE_MAX_PATH_LEN];
+    char final_path[BB_STORAGE_MAX_PATH_LEN];
+    char listed[4][BB_STORAGE_MAX_FILENAME_LEN];
+    uint8_t expected_bytes[1024];
+    uint8_t read_bytes[1024];
+    size_t expected_len = 0U;
+    size_t total_read = 0U;
+    size_t nread = 0U;
+    size_t count = 0U;
+    uint64_t file_size = 0ULL;
+    FILE *fp;
+
+    reset_test_env();
+    cfg.max_open_files = 4;
+    TEST_ASSERT(bb_storage_init(&cfg) == ESP_OK, "init succeeds");
+
+    memset(&ev, 0, sizeof(ev));
+    ev.format_version       = BB_STORAGE_FORMAT_VERSION;
+    ev.sample_rate_hz       = 100U;
+    ev.event_id             = 0x10UL;
+    ev.trigger_timestamp_us = 7010000ULL;
+    ev.flags                = (uint32_t)BB_EVENT_FLAG_TRIG_I2C;
+    ev.pre_event_samples    = 1U;
+    ev.post_event_samples   = 0U;
+    ev.sample_count         = 2U;
+    ev.samples              = samples;
+
+    TEST_ASSERT(bb_storage_write_event(&ev, existing_path, sizeof(existing_path)) == ESP_OK,
+                "write baseline event 0x10");
+
+    fp = fopen(existing_path, "rb");
+    TEST_ASSERT(fp != NULL, "open baseline file for reference bytes");
+    expected_len = fread(expected_bytes, 1U, sizeof(expected_bytes), fp);
+    fclose(fp);
+    TEST_ASSERT(expected_len > 64U && expected_len < sizeof(expected_bytes),
+                "captured baseline file bytes");
+
+    /* Open reader lease and read only the first 32 bytes */
+    TEST_ASSERT(bb_storage_open_completed_event("E0000010.CSV", &r1, &file_size) == ESP_OK,
+                "open completed event 0x10");
+    TEST_ASSERT(file_size == (uint64_t)expected_len, "file_size matches");
+    TEST_ASSERT(bb_storage_get_active_reader_count() == 1U, "active reader count == 1");
+
+    TEST_ASSERT(bb_storage_read_event_chunk(r1, read_bytes, 32U, &nread) == ESP_OK && nread == 32U,
+                "read initial 32-byte chunk while lease held");
+    total_read = nread;
+
+    /* Inject fsync failure and rename failure on a different event write (0x11) */
+    ev.event_id = 0x11UL;
+    memset(&faults, 0, sizeof(faults));
+    faults.mock_total_bytes = 16ULL * 1024ULL * 1024ULL;
+    faults.mock_free_bytes  = 12ULL * 1024ULL * 1024ULL;
+    faults.fail_fsync = true;
+    bb_storage_test_set_faults(&faults);
+    TEST_ASSERT(bb_storage_write_event(&ev, final_path, sizeof(final_path)) == ESP_FAIL,
+                "event 0x11 fsync failure");
+
+    memset(&faults, 0, sizeof(faults));
+    faults.mock_total_bytes = 16ULL * 1024ULL * 1024ULL;
+    faults.mock_free_bytes  = 12ULL * 1024ULL * 1024ULL;
+    faults.fail_rename = true;
+    bb_storage_test_set_faults(&faults);
+    TEST_ASSERT(bb_storage_write_event(&ev, final_path, sizeof(final_path)) == ESP_FAIL,
+                "event 0x11 rename failure");
+
+    /* Failed event 0x11 must not be listed or finalized */
+    TEST_ASSERT(bb_storage_verify_event_file("./build_test_sdcard/E0000011.TMP", 0UL, 0U) == ESP_ERR_NOT_FOUND,
+                "E0000011.TMP absent");
+    TEST_ASSERT(bb_storage_verify_event_file("./build_test_sdcard/E0000011.CSV", 0UL, 0U) == ESP_ERR_NOT_FOUND,
+                "E0000011.CSV absent");
+    TEST_ASSERT(bb_storage_list_completed_events(listed, 4U, &count) == ESP_OK && count == 1U,
+                "only 1 completed event listed");
+    TEST_ASSERT(strcmp(listed[0], "E0000010.CSV") == 0, "listed file is E0000010.CSV");
+    TEST_ASSERT(bb_storage_get_active_reader_count() == 1U, "reader lease count unchanged");
+
+    /* Finish reading baseline file through active lease and verify byte-for-byte */
+    do {
+        TEST_ASSERT(total_read <= sizeof(read_bytes), "read_bytes capacity");
+        TEST_ASSERT(bb_storage_read_event_chunk(r1, read_bytes + total_read,
+                                                sizeof(read_bytes) - total_read, &nread) == ESP_OK,
+                    "continue reading chunk after write failure");
+        total_read += nread;
+    } while (nread > 0U);
+
+    TEST_ASSERT(total_read == expected_len, "total bytes read matches baseline");
+    TEST_ASSERT(memcmp(read_bytes, expected_bytes, expected_len) == 0,
+                "existing file content completely unchanged");
+    TEST_ASSERT(bb_storage_close_event_reader(r1) == ESP_OK, "close reader lease");
+    TEST_ASSERT(bb_storage_get_active_reader_count() == 0U, "active reader count == 0");
+
+    /* Subsequent valid write succeeds */
+    bb_storage_test_reset_faults();
+    TEST_ASSERT(bb_storage_write_event(&ev, final_path, sizeof(final_path)) == ESP_OK,
+                "subsequent write of event 0x11 succeeds");
+    TEST_ASSERT(bb_storage_verify_event_file(existing_path, 0x10UL, 2U) == ESP_OK,
+                "E0000010.CSV intact");
+    TEST_ASSERT(bb_storage_verify_event_file(final_path, 0x11UL, 2U) == ESP_OK,
+                "E0000011.CSV verified");
+    TEST_ASSERT(bb_storage_deinit() == ESP_OK, "deinit succeeds");
+    return 1;
+}
+
+/* =========================================================================
+ * Test 12: Phase 15B - Write-Duration Timing Statistics Semantics
+ * ========================================================================= */
+typedef struct {
+    int64_t next_deltas_us[16];
+    size_t  idx;
+    size_t  count;
+    int64_t current_us;
+} fake_clock_t;
+
+static int64_t fake_clock_now_us(void *ctx)
+{
+    fake_clock_t *clk = (fake_clock_t *)ctx;
+    if (clk->idx < clk->count) {
+        clk->current_us += clk->next_deltas_us[clk->idx++];
+    }
+    return clk->current_us;
+}
+
+static int test_write_duration_timing_statistics(void)
+{
+    static const bb_storage_sample_t sample = {
+        8000000ULL, 0, (uint8_t)BB_SENSOR_MPU6050_I2C, 50, -30, 1000, 0, 0, 0
+    };
+    bb_storage_config_t cfg = make_valid_test_config();
+    bb_storage_test_faults_t faults;
+    bb_storage_stats_t stats;
+    bb_event_record_t ev;
+    fake_clock_t clk;
+
+    reset_test_env();
+    TEST_ASSERT(bb_storage_init(&cfg) == ESP_OK, "init succeeds");
+    TEST_ASSERT(bb_storage_get_stats(&stats) == ESP_OK, "initial stats");
+    TEST_ASSERT(stats.last_write_duration_ms == 0U && stats.max_write_duration_ms == 0U,
+                "initial write duration stats are zero");
+
+    memset(&clk, 0, sizeof(clk));
+    clk.current_us = 1000000LL;
+    /* Pairs of (start_delta, write_duration) in us: 45 ms, 120 ms, 30 ms, 180 ms */
+    clk.next_deltas_us[0] = 0LL;      clk.next_deltas_us[1] = 45000LL;
+    clk.next_deltas_us[2] = 10000LL;  clk.next_deltas_us[3] = 120000LL;
+    clk.next_deltas_us[4] = 10000LL;  clk.next_deltas_us[5] = 30000LL;
+    clk.next_deltas_us[6] = 10000LL;  clk.next_deltas_us[7] = 180000LL;
+    clk.count = 8U;
+    bb_storage_test_set_time_source(fake_clock_now_us, &clk);
+
+    memset(&ev, 0, sizeof(ev));
+    ev.format_version       = BB_STORAGE_FORMAT_VERSION;
+    ev.sample_rate_hz       = 100U;
+    ev.trigger_timestamp_us = 8000000ULL;
+    ev.sample_count         = 1U;
+    ev.samples              = &sample;
+
+    ev.event_id = 1UL;
+    TEST_ASSERT(bb_storage_write_event(&ev, NULL, 0U) == ESP_OK, "write 1 (45 ms)");
+    TEST_ASSERT(bb_storage_get_stats(&stats) == ESP_OK &&
+                stats.last_write_duration_ms == 45U &&
+                stats.max_write_duration_ms == 45U,
+                "write 1 updates last=45, max=45");
+
+    ev.event_id = 2UL;
+    TEST_ASSERT(bb_storage_write_event(&ev, NULL, 0U) == ESP_OK, "write 2 (120 ms)");
+    TEST_ASSERT(bb_storage_get_stats(&stats) == ESP_OK &&
+                stats.last_write_duration_ms == 120U &&
+                stats.max_write_duration_ms == 120U,
+                "write 2 updates last=120, max=120");
+
+    ev.event_id = 3UL;
+    TEST_ASSERT(bb_storage_write_event(&ev, NULL, 0U) == ESP_OK, "write 3 (30 ms)");
+    TEST_ASSERT(bb_storage_get_stats(&stats) == ESP_OK &&
+                stats.last_write_duration_ms == 30U &&
+                stats.max_write_duration_ms == 120U,
+                "write 3 updates last=30, preserves max=120");
+
+    /* Failed attempt also updates last_write_duration_ms and max_write_duration_ms */
+    memset(&faults, 0, sizeof(faults));
+    faults.mock_total_bytes = 16ULL * 1024ULL * 1024ULL;
+    faults.mock_free_bytes  = 12ULL * 1024ULL * 1024ULL;
+    faults.fail_fsync = true;
+    bb_storage_test_set_faults(&faults);
+
+    ev.event_id = 4UL;
+    TEST_ASSERT(bb_storage_write_event(&ev, NULL, 0U) == ESP_FAIL, "write 4 fails (180 ms)");
+    TEST_ASSERT(bb_storage_get_stats(&stats) == ESP_OK &&
+                stats.last_write_duration_ms == 180U &&
+                stats.max_write_duration_ms == 180U,
+                "failed write updates last=180, max=180");
+
+    /* self_test and invalid-arg call must not alter operational timing stats */
+    bb_storage_test_reset_faults();
+    TEST_ASSERT(bb_storage_self_test() == ESP_OK, "self_test succeeds");
+    TEST_ASSERT(bb_storage_write_event(NULL, NULL, 0U) == ESP_ERR_INVALID_ARG, "NULL rejected");
+    TEST_ASSERT(bb_storage_get_stats(&stats) == ESP_OK &&
+                stats.last_write_duration_ms == 180U &&
+                stats.max_write_duration_ms == 180U,
+                "self_test and invalid-arg write preserve timing stats");
+
+    TEST_ASSERT(bb_storage_deinit() == ESP_OK, "deinit succeeds");
+    return 1;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -1072,6 +1379,9 @@ int main(void)
     RUN_TEST(test_write_verify_and_corruption_detection);
     RUN_TEST(test_fault_injection_recovery_and_listing);
     RUN_TEST(test_reader_lease_and_deinit_safety);
+    RUN_TEST(test_fault_injection_writer_failure_and_recovery);
+    RUN_TEST(test_fault_injection_reader_lease_during_write_failure);
+    RUN_TEST(test_write_duration_timing_statistics);
 #ifdef _WIN32
     RUN_TEST(test_concurrent_multithreaded_access);
 #endif

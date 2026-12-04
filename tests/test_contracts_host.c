@@ -6,6 +6,23 @@
 
 #include "blackbox_contracts.h"
 #include "blackbox_storage.h"
+#include "blackbox_storage_writer.h"
+
+typedef struct {
+    int64_t next_deltas_us[8];
+    size_t  idx;
+    size_t  count;
+    int64_t current_us;
+} contracts_fake_clock_t;
+
+static int64_t contracts_fake_now_us(void *ctx)
+{
+    contracts_fake_clock_t *clk = (contracts_fake_clock_t *)ctx;
+    if (clk->idx < clk->count) {
+        clk->current_us += clk->next_deltas_us[clk->idx++];
+    }
+    return clk->current_us;
+}
 
 int main(void)
 {
@@ -95,6 +112,116 @@ int main(void)
     };
     assert(bmi_cfg.epoch.valid == 1U);
     assert(bmi_cfg.phase_offset_ms == 5U);
+
+    /* 6. Verify Storage writer request conversion, sensor IDs, timing, and fault handling */
+    bb_sample_t core_samples[3] = {
+        { BB_SENSOR_0, 1U, 190000ULL, { 10, -20, 1000 } },
+        { BB_SENSOR_1, 1U, 200000ULL, { 2100, -100, 980 } },
+        { BB_SENSOR_1, 1U, 210000ULL, { -450, 90, 1005 } }
+    };
+    bb_storage_sample_t scratch[4];
+    bb_event_record_t rec;
+    bb_write_req_t wreq = {
+        .job = {
+            .samples = core_samples,
+            .count = 3U,
+            .pre_count = 1U,
+            .trigger_index = 1U,
+            .trigger_timestamp_us = 200000ULL,
+            .first_timestamp_us = 190000ULL,
+            .last_timestamp_us = 210000ULL,
+            .token = 77ULL,
+            .early_history = 0U,
+            .timed_out = 0U
+        },
+        .event_id = 10U,
+        .event_flags = (uint32_t)BB_EVENT_FLAG_TRIG_SPI,
+        .sample_rate_hz = 100U,
+        .sensor0_storage_id = (uint8_t)BB_SENSOR_MPU6050_I2C,
+        .sensor1_storage_id = (uint8_t)BB_SENSOR_BMI160_SPI
+    };
+
+    assert(bb_storage_writer_convert_request(&wreq, scratch, 4U, &rec) == ESP_OK);
+    assert(rec.event_id == 10U);
+    assert(rec.sample_rate_hz == 100U);
+    assert(rec.flags == (uint32_t)BB_EVENT_FLAG_TRIG_SPI);
+    assert(rec.pre_event_samples == 1U);
+    assert(rec.post_event_samples == 1U);
+    assert(rec.sample_count == 3U);
+    assert(scratch[0].sensor_id == 1U && scratch[0].offset_ms == -10);
+    assert(scratch[1].sensor_id == 3U && scratch[1].offset_ms == 0);
+    assert(scratch[2].sensor_id == 3U && scratch[2].offset_ms == 10);
+    assert(scratch[1].accel_x_mg == 2100 && scratch[2].accel_x_mg == -450);
+    assert(scratch[1].gyro_x_mdps == 0 && scratch[1].gyro_y_mdps == 0 && scratch[1].gyro_z_mdps == 0);
+
+    /* Preserve historical ADXL345 = 2 mapping */
+    wreq.sensor1_storage_id = (uint8_t)BB_SENSOR_ADXL345_SPI;
+    assert(bb_storage_writer_convert_request(&wreq, scratch, 4U, &rec) == ESP_OK);
+    assert(scratch[1].sensor_id == 2U);
+
+    /* Oversized request rejected cleanly */
+    assert(bb_storage_writer_convert_request(&wreq, scratch, 2U, &rec) == ESP_ERR_INVALID_SIZE);
+
+    /* End-to-end writer request processing with deterministic clock & fault injection */
+    bb_storage_test_reset_faults();
+    (void)bb_storage_deinit();
+    bb_storage_config_t scfg = BB_STORAGE_CONFIG_DEFAULT();
+    scfg.mount_point = "./build_test_contracts_sd";
+    scfg.host_id = SPI2_HOST;
+    scfg.gpio_mosi = 11;
+    scfg.gpio_miso = 13;
+    scfg.gpio_sclk = 12;
+    scfg.gpio_cs   = 10;
+    assert(bb_storage_init(&scfg) == ESP_OK);
+
+    contracts_fake_clock_t clk;
+    memset(&clk, 0, sizeof(clk));
+    clk.current_us = 500000LL;
+    clk.next_deltas_us[0] = 0LL; clk.next_deltas_us[1] = 64000LL; /* 64 ms */
+    clk.next_deltas_us[2] = 0LL; clk.next_deltas_us[3] = 25000LL; /* 25 ms */
+    clk.count = 4U;
+    bb_storage_test_set_time_source(contracts_fake_now_us, &clk);
+
+    bb_write_done_t wdone;
+    char final_path[BB_STORAGE_MAX_PATH_LEN];
+    wreq.sensor1_storage_id = (uint8_t)BB_SENSOR_BMI160_SPI;
+    assert(bb_storage_writer_process_request(&wreq, scratch, 4U, &wdone,
+                                             final_path, sizeof(final_path)) == ESP_OK);
+    assert(wdone.token == 77ULL);
+    assert(wdone.result == BB_COMPLETE_OK);
+    assert(wdone.storage_err == ESP_OK);
+    assert(wdone.write_duration_ms == 64U);
+
+    bb_storage_stats_t sstats;
+    assert(bb_storage_get_stats(&sstats) == ESP_OK);
+    assert(sstats.last_write_duration_ms == 64U && sstats.max_write_duration_ms == 64U);
+
+    /* Fault injection via process_request */
+    bb_storage_test_faults_t faults;
+    memset(&faults, 0, sizeof(faults));
+    faults.mock_total_bytes = 16ULL * 1024ULL * 1024ULL;
+    faults.mock_free_bytes  = 12ULL * 1024ULL * 1024ULL;
+    faults.fail_fsync = true;
+    bb_storage_test_set_faults(&faults);
+
+    wreq.job.token = 78ULL;
+    wreq.event_id = 11U;
+    assert(bb_storage_writer_process_request(&wreq, scratch, 4U, &wdone,
+                                             final_path, sizeof(final_path)) == ESP_FAIL);
+    assert(wdone.token == 78ULL);
+    assert(wdone.result == BB_COMPLETE_FAIL);
+    assert(wdone.storage_err == ESP_FAIL);
+    assert(wdone.write_duration_ms == 25U);
+    assert(final_path[0] == '\0');
+
+    /* Host stubs for task lifecycle */
+    assert(bb_storage_writer_start(NULL) == ESP_ERR_NOT_SUPPORTED);
+    assert(bb_storage_writer_is_running() == false);
+    bb_storage_writer_stats_t wstats;
+    assert(bb_storage_writer_get_stats(&wstats) == ESP_OK);
+
+    assert(bb_storage_deinit() == ESP_OK);
+    bb_storage_test_reset_faults();
 
     printf("[PASS] test_contracts_host: all contract checks passed.\n");
     return 0;
