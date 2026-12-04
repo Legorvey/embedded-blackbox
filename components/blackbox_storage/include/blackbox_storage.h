@@ -240,6 +240,8 @@ typedef struct {
     esp_err_t           last_error;       /**< Most recent error code (ESP_OK if none) */
     uint64_t            total_bytes;      /**< Total FAT partition capacity in bytes (0 if unavailable) */
     uint64_t            free_bytes;       /**< Free FAT partition space in bytes (0 if unavailable) */
+    uint32_t            last_write_duration_ms; /**< Duration of most recent persistence attempt (ms) */
+    uint32_t            max_write_duration_ms;  /**< Max observed persistence duration since init (ms) */
 } bb_storage_stats_t;
 
 /**
@@ -556,6 +558,9 @@ typedef struct {
 void bb_storage_test_set_faults(const bb_storage_test_faults_t *faults);
 void bb_storage_test_reset_faults(void);
 void bb_storage_test_get_counters(bb_storage_test_counters_t *out_counters);
+
+typedef int64_t (*bb_storage_test_time_us_fn_t)(void *ctx);
+void bb_storage_test_set_time_source(bb_storage_test_time_us_fn_t fn, void *ctx);
 #endif /* BB_STORAGE_HOST_TEST */
 
 #ifdef __cplusplus

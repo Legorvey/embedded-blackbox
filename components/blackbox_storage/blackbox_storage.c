@@ -15,6 +15,7 @@
  */
 
 #include "blackbox_storage.h"
+#include "bb_storage_internal.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -28,6 +29,7 @@
 #include <sys/stat.h>
 #include <sys/unistd.h>
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_vfs.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
@@ -51,6 +53,7 @@ static const char *TAG = "bb_storage";
 #include <dirent.h>
 #include <pthread.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -88,6 +91,8 @@ static void bb_host_log_err(const char *fmt, ...)
 
 static bb_storage_test_faults_t   s_test_faults;
 static bb_storage_test_counters_t s_test_counters;
+static bb_storage_test_time_us_fn_t s_test_time_fn = NULL;
+static void *s_test_time_ctx = NULL;
 
 void bb_storage_test_set_faults(const bb_storage_test_faults_t *faults)
 {
@@ -102,6 +107,8 @@ void bb_storage_test_reset_faults(void)
     memset(&s_test_counters, 0, sizeof(s_test_counters));
     s_test_faults.mock_total_bytes = 16ULL * 1024ULL * 1024ULL;
     s_test_faults.mock_free_bytes  = 12ULL * 1024ULL * 1024ULL;
+    s_test_time_fn = NULL;
+    s_test_time_ctx = NULL;
 }
 
 void bb_storage_test_get_counters(bb_storage_test_counters_t *out_counters)
@@ -110,7 +117,42 @@ void bb_storage_test_get_counters(bb_storage_test_counters_t *out_counters)
         *out_counters = s_test_counters;
     }
 }
+
+void bb_storage_test_set_time_source(bb_storage_test_time_us_fn_t fn, void *ctx)
+{
+    s_test_time_fn = fn;
+    s_test_time_ctx = ctx;
+}
 #endif /* BB_STORAGE_HOST_TEST */
+
+static int64_t bb_now_us(void)
+{
+#ifndef BB_STORAGE_HOST_TEST
+    return esp_timer_get_time();
+#else
+    if (s_test_time_fn != NULL) {
+        return s_test_time_fn(s_test_time_ctx);
+    }
+#ifdef _WIN32
+    {
+        LARGE_INTEGER freq;
+        LARGE_INTEGER cnt;
+        if (QueryPerformanceFrequency(&freq) && QueryPerformanceCounter(&cnt) && freq.QuadPart > 0) {
+            return (int64_t)((cnt.QuadPart * 1000000LL) / freq.QuadPart);
+        }
+        return (int64_t)GetTickCount() * 1000LL;
+    }
+#else
+    {
+        struct timespec ts;
+        if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+            return ((int64_t)ts.tv_sec * 1000000LL) + ((int64_t)ts.tv_nsec / 1000LL);
+        }
+        return 0LL;
+    }
+#endif
+#endif
+}
 
 /* =========================================================================
  * Internal State
@@ -1380,13 +1422,23 @@ cleanup_error:
     return err;
 }
 
-esp_err_t bb_storage_write_event(const bb_event_record_t *event,
-                                 char *out_final_path,
-                                 size_t final_path_size)
+esp_err_t bb_storage_write_event_timed(const bb_event_record_t *event,
+                                       char *out_final_path,
+                                       size_t final_path_size,
+                                       uint32_t *out_duration_ms)
 {
     esp_err_t err;
     char tmp_path[BB_STORAGE_MAX_PATH_LEN];
     char final_path[BB_STORAGE_MAX_PATH_LEN];
+    int64_t start_us;
+    int64_t end_us;
+    uint32_t duration_ms = 0U;
+
+    if (out_duration_ms != NULL) {
+        *out_duration_ms = 0U;
+    }
+
+    start_us = bb_now_us();
 
     if (out_final_path != NULL) {
         if (final_path_size == 0U) {
@@ -1424,12 +1476,32 @@ esp_err_t bb_storage_write_event(const bb_event_record_t *event,
     }
 
     err = write_event_to_paths_locked(event, tmp_path, final_path, true, NULL);
+    end_us = bb_now_us();
+    if (end_us > start_us) {
+        uint64_t elapsed_ms = (uint64_t)(end_us - start_us) / 1000ULL;
+        duration_ms = (elapsed_ms > 0xFFFFFFFFULL) ? 0xFFFFFFFFUL : (uint32_t)elapsed_ms;
+    }
+    s_ctx.stats.last_write_duration_ms = duration_ms;
+    if (duration_ms > s_ctx.stats.max_write_duration_ms) {
+        s_ctx.stats.max_write_duration_ms = duration_ms;
+    }
+    if (out_duration_ms != NULL) {
+        *out_duration_ms = duration_ms;
+    }
+
     if (err == ESP_OK && out_final_path != NULL) {
         strcpy(out_final_path, final_path);
     }
 
     bb_unlock();
     return err;
+}
+
+esp_err_t bb_storage_write_event(const bb_event_record_t *event,
+                                 char *out_final_path,
+                                 size_t final_path_size)
+{
+    return bb_storage_write_event_timed(event, out_final_path, final_path_size, NULL);
 }
 
 /* =========================================================================
