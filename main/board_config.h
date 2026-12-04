@@ -158,12 +158,14 @@
 #define BB_BMI_TASK_STACK       3072
 #define BB_BMI_PERIOD_MS        10U          /* 100 Hz via xTaskDelayUntil() */
 #define BB_BMI_PHASE_OFFSET_MS  5U           /* Nominal +5 ms stagger from MPU6050 */
+#define BB_BMI_IO_TIMEOUT_MS    2U           /* Bounded SPI transaction budget */
 
 #define BB_MPU_TASK_CORE        1
 #define BB_MPU_TASK_PRIO        8
 #define BB_MPU_TASK_STACK       3072
 #define BB_MPU_PERIOD_MS        10U          /* 100 Hz via xTaskDelayUntil() */
 #define BB_MPU_PHASE_OFFSET_MS  0U           /* Nominal 0 ms phase */
+#define BB_MPU_IO_TIMEOUT_MS    10U          /* Bounded I2C transaction timeout */
 
 #define BB_WRITER_TASK_CORE     0
 #define BB_WRITER_TASK_PRIO     6

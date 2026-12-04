@@ -25,12 +25,11 @@ static const char *TAG = "bb_imu_i2c";
 #define MPU6050_REG_PWR_MGMT_1      0x6B
 #define MPU6050_REG_WHO_AM_I        0x75
 
-#define MPU6050_I2C_TIMEOUT_MS      100
-
 static i2c_master_bus_handle_t s_bus_handle = NULL;
 static i2c_master_dev_handle_t s_dev_handle = NULL;
 static bool s_bus_owned = false;
 static bool s_initialized = false;
+static uint32_t s_io_timeout_ms = BB_MPU6050_DEFAULT_I2C_TIMEOUT_MS;
 
 static int32_t s_accel_lsb_per_g = 4096;      /* Default +-8g */
 static int32_t s_gyro_lsb_per_10dps = 655;    /* Default +-500 dps (65.5 LSB/dps) */
@@ -69,12 +68,12 @@ static bool is_valid_i2c_port(i2c_port_num_t port)
 static esp_err_t mpu6050_write_reg(uint8_t reg, uint8_t value)
 {
     uint8_t payload[2] = { reg, value };
-    return i2c_master_transmit(s_dev_handle, payload, sizeof(payload), MPU6050_I2C_TIMEOUT_MS);
+    return i2c_master_transmit(s_dev_handle, payload, sizeof(payload), (int)s_io_timeout_ms);
 }
 
 static esp_err_t mpu6050_read_regs(uint8_t start_reg, uint8_t *rx_data, size_t len)
 {
-    return i2c_master_transmit_receive(s_dev_handle, &start_reg, 1, rx_data, len, MPU6050_I2C_TIMEOUT_MS);
+    return i2c_master_transmit_receive(s_dev_handle, &start_reg, 1, rx_data, len, (int)s_io_timeout_ms);
 }
 
 static int32_t accel_range_to_lsb(bb_mpu6050_accel_range_t range)
@@ -111,6 +110,7 @@ static void mpu6050_rollback_init(void)
     }
     s_bus_handle = NULL;
     s_initialized = false;
+    s_io_timeout_ms = BB_MPU6050_DEFAULT_I2C_TIMEOUT_MS;
 }
 
 esp_err_t bb_mpu6050_init(const bb_mpu6050_config_t *cfg)
@@ -141,6 +141,12 @@ esp_err_t bb_mpu6050_init(const bb_mpu6050_config_t *cfg)
         ESP_LOGE(TAG, "Rentang giroskop MPU6050 tidak valid: %d", (int)cfg->gyro_range);
         return ESP_ERR_INVALID_ARG;
     }
+    if (cfg->io_timeout_ms > BB_MPU6050_MAX_I2C_TIMEOUT_MS) {
+        ESP_LOGE(TAG, "Timeout I2C MPU6050 melebihi batas (%lu ms > %u ms)",
+                 (unsigned long)cfg->io_timeout_ms,
+                 (unsigned)BB_MPU6050_MAX_I2C_TIMEOUT_MS);
+        return ESP_ERR_INVALID_ARG;
+    }
 
     if (cfg->manage_i2c_bus) {
         if (!is_valid_i2c_port(cfg->i2c_port)) {
@@ -165,6 +171,9 @@ esp_err_t bb_mpu6050_init(const bb_mpu6050_config_t *cfg)
 
     s_bus_owned = false;
     s_bus_handle = NULL;
+    s_io_timeout_ms = (cfg->io_timeout_ms == 0U)
+        ? BB_MPU6050_DEFAULT_I2C_TIMEOUT_MS
+        : cfg->io_timeout_ms;
 
     if (cfg->manage_i2c_bus) {
         i2c_master_bus_config_t bus_cfg;
@@ -280,6 +289,7 @@ esp_err_t bb_mpu6050_deinit(void)
 
     s_bus_handle = NULL;
     s_initialized = false;
+    s_io_timeout_ms = BB_MPU6050_DEFAULT_I2C_TIMEOUT_MS;
     s_accel_lsb_per_g = 4096;
     s_gyro_lsb_per_10dps = 655;
 
@@ -351,4 +361,18 @@ esp_err_t bb_mpu6050_self_test(void)
 
     bb_mpu6050_sample_t sample;
     return bb_mpu6050_read_sample(&sample);
+}
+
+bool bb_mpu6050_is_initialized(void)
+{
+    return s_initialized;
+}
+
+esp_err_t bb_mpu6050_set_io_timeout_ms(uint32_t timeout_ms)
+{
+    if (timeout_ms == 0U || timeout_ms > BB_MPU6050_MAX_I2C_TIMEOUT_MS) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    s_io_timeout_ms = timeout_ms;
+    return ESP_OK;
 }

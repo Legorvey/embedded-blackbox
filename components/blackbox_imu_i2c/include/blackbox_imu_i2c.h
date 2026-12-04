@@ -33,6 +33,12 @@ extern "C" {
 /** Post-configuration settling delay in ms (1 sample period at 100 Hz ODR). */
 #define BB_MPU6050_SETTLE_DELAY_MS      10U
 
+/** Default bounded I2C transaction timeout in ms (10 ms = 1 sample period at 100 Hz). */
+#define BB_MPU6050_DEFAULT_I2C_TIMEOUT_MS 10U
+
+/** Maximum allowed bounded I2C transaction timeout in ms. */
+#define BB_MPU6050_MAX_I2C_TIMEOUT_MS   100U
+
 typedef enum {
     BB_MPU6050_ACCEL_2G  = 0,
     BB_MPU6050_ACCEL_4G  = 1,
@@ -66,6 +72,7 @@ typedef struct {
     bb_mpu6050_gyro_range_t gyro_range;          /**< Skala giroskop (0..3, default +-500 dps) */
     bool manage_i2c_bus;                         /**< true = driver buat bus baru; false = pakai existing_bus */
     i2c_master_bus_handle_t existing_bus;        /**< Diisi jika manage_i2c_bus = false (misal berbagi dgn OLED) */
+    uint32_t io_timeout_ms;                      /**< Bounded I2C timeout (0 = default 10 ms; max 100 ms) */
 } bb_mpu6050_config_t;
 
 /**
@@ -91,7 +98,8 @@ typedef struct {
     .accel_range = BB_MPU6050_ACCEL_8G,        \
     .gyro_range = BB_MPU6050_GYRO_500DPS,      \
     .manage_i2c_bus = true,                    \
-    .existing_bus = NULL                       \
+    .existing_bus = NULL,                      \
+    .io_timeout_ms = BB_MPU6050_DEFAULT_I2C_TIMEOUT_MS \
 }
 
 /**
@@ -117,6 +125,16 @@ esp_err_t bb_mpu6050_read_sample(bb_mpu6050_sample_t *out_sample);
  *       electrostatic self-test (`SELF_TEST_X..A`).
  */
 esp_err_t bb_mpu6050_self_test(void);
+
+/**
+ * @brief Return true if the MPU6050 driver has been initialized successfully.
+ */
+bool bb_mpu6050_is_initialized(void);
+
+/**
+ * @brief Update the bounded I2C transaction timeout (1 .. BB_MPU6050_MAX_I2C_TIMEOUT_MS).
+ */
+esp_err_t bb_mpu6050_set_io_timeout_ms(uint32_t timeout_ms);
 
 #ifdef __cplusplus
 }
