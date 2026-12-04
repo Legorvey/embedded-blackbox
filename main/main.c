@@ -9,6 +9,7 @@
 #include "esp_timer.h"
 
 #include "board_config.h"
+#include "blackbox_contracts.h"
 #include "blackbox_core.h"
 #include "blackbox_imu_i2c.h"
 #if BB_SPI_SENSOR_BACKEND == BB_SPI_BACKEND_BMI160
@@ -26,16 +27,6 @@ _Static_assert(BB_EVENT_CAPACITY <= BB_STORAGE_MAX_SAMPLES,
 
 #define BB_BOOT_SCAN_MAX_FILES  128U
 #define BB_STATUS_PUSH_TICKS    50U  /* 50 * 10 ms = 500 ms (2 Hz) */
-
-typedef struct {
-    bb_job_t job;
-    uint32_t event_id;
-} bb_write_req_t;
-
-typedef struct {
-    uint64_t token;
-    bb_completion_t result;
-} bb_write_done_t;
 
 /* Single-owner Core 1 static buffers (zero heap allocation in capture loop). */
 static bb_core_t s_core;
@@ -120,10 +111,20 @@ static void storage_writer_task(void *pvParameters)
 
         bb_write_done_t done = {
             .token = req.job.token,
-            .result = BB_COMPLETE_FAIL
+            .result = BB_COMPLETE_FAIL,
+            .storage_err = (int32_t)ESP_ERR_INVALID_ARG,
+            .write_duration_ms = 0U
         };
 
         if (req.job.samples != NULL && req.job.count > 0U && req.job.count <= BB_EVENT_CAPACITY) {
+            int64_t start_us = esp_timer_get_time();
+            uint8_t s0_id = req.sensor0_storage_id != 0U
+                ? req.sensor0_storage_id
+                : map_core_sensor_to_storage(BB_SENSOR_0);
+            uint8_t s1_id = req.sensor1_storage_id != 0U
+                ? req.sensor1_storage_id
+                : map_core_sensor_to_storage(BB_SENSOR_1);
+
             for (uint32_t i = 0U; i < req.job.count; i++) {
                 const bb_sample_t *src = &req.job.samples[i];
                 bb_storage_sample_t *dst = &s_writer_samples[i];
@@ -131,11 +132,17 @@ static void storage_writer_task(void *pvParameters)
 
                 dst->timestamp_us = src->timestamp_us;
                 dst->offset_ms    = (int32_t)(diff_us / 1000LL);
-                dst->sensor_id    = map_core_sensor_to_storage(src->sensor);
+                if (src->sensor == BB_SENSOR_0) {
+                    dst->sensor_id = s0_id;
+                } else if (src->sensor == BB_SENSOR_1) {
+                    dst->sensor_id = s1_id;
+                } else {
+                    dst->sensor_id = (uint8_t)BB_SENSOR_NONE;
+                }
                 dst->accel_x_mg   = src->accel_mg[0];
                 dst->accel_y_mg   = src->accel_mg[1];
                 dst->accel_z_mg   = src->accel_mg[2];
-                /* ponytail: zero-fill gyro in MVP writer adapter to keep bb_sample_t at 32 B */
+                /* Zero-fill gyro in current main.c path until 6-axis Core/side-channel is integrated */
                 dst->gyro_x_mdps  = 0;
                 dst->gyro_y_mdps  = 0;
                 dst->gyro_z_mdps  = 0;
@@ -148,10 +155,10 @@ static void storage_writer_task(void *pvParameters)
 
             bb_event_record_t record = {
                 .format_version       = BB_STORAGE_FORMAT_VERSION,
-                .sample_rate_hz       = BB_SAMPLE_RATE_HZ,
+                .sample_rate_hz       = req.sample_rate_hz != 0U ? req.sample_rate_hz : BB_SAMPLE_RATE_HZ,
                 .event_id             = req.event_id,
                 .trigger_timestamp_us = req.job.trigger_timestamp_us,
-                .flags                = (uint32_t)BB_EVENT_FLAG_TRIG_I2C,
+                .flags                = req.event_flags != 0U ? req.event_flags : (uint32_t)BB_EVENT_FLAG_TRIG_I2C,
                 .pre_event_samples    = (size_t)req.job.pre_count,
                 .post_event_samples   = post_samples,
                 .sample_count         = (size_t)req.job.count,
@@ -160,10 +167,16 @@ static void storage_writer_task(void *pvParameters)
 
             char final_path[BB_STORAGE_MAX_PATH_LEN];
             esp_err_t err = bb_storage_write_event(&record, final_path, sizeof(final_path));
+            int64_t end_us = esp_timer_get_time();
+            if (end_us >= start_us) {
+                done.write_duration_ms = (uint32_t)((end_us - start_us) / 1000LL);
+            }
+            done.storage_err = (int32_t)err;
             if (err == ESP_OK) {
                 done.result = BB_COMPLETE_OK;
-                ESP_LOGI(TAG, "Saved event %lu -> %s (%lu samples)",
-                         (unsigned long)req.event_id, final_path, (unsigned long)req.job.count);
+                ESP_LOGI(TAG, "Saved event %lu -> %s (%lu samples, %lu ms)",
+                         (unsigned long)req.event_id, final_path,
+                         (unsigned long)req.job.count, (unsigned long)done.write_duration_ms);
             } else {
                 ESP_LOGE(TAG, "Failed to save event %lu (%s)",
                          (unsigned long)req.event_id, esp_err_to_name(err));
@@ -245,7 +258,11 @@ static void capture_core_task(void *pvParameters)
             if (s_sd_ok && s_next_event_id >= 1UL && s_next_event_id <= BB_STORAGE_MAX_EVENT_ID) {
                 bb_write_req_t req = {
                     .job = job,
-                    .event_id = s_next_event_id
+                    .event_id = s_next_event_id,
+                    .event_flags = (uint32_t)BB_EVENT_FLAG_TRIG_I2C,
+                    .sample_rate_hz = BB_SAMPLE_RATE_HZ,
+                    .sensor0_storage_id = (uint8_t)BB_SENSOR_MPU6050_I2C,
+                    .sensor1_storage_id = map_core_sensor_to_storage(BB_SENSOR_1)
                 };
                 if (xQueueSend(s_q_write_req, &req, 0) == pdTRUE) {
                     s_next_event_id++;
@@ -403,8 +420,8 @@ void app_main(void)
     }
 
     /* 6. Create FreeRTOS handoff queues and dual-core tasks. */
-    s_q_write_req  = xQueueCreate(1, sizeof(bb_write_req_t));
-    s_q_write_done = xQueueCreate(1, sizeof(bb_write_done_t));
+    s_q_write_req  = xQueueCreate(BB_WRITE_REQ_QUEUE_DEPTH, sizeof(bb_write_req_t));
+    s_q_write_done = xQueueCreate(BB_WRITE_DONE_QUEUE_DEPTH, sizeof(bb_write_done_t));
     if (s_q_write_req == NULL || s_q_write_done == NULL) {
         ESP_LOGE(TAG, "Queue creation failed");
         return;

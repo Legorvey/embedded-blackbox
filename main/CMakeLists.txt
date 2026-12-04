@@ -2,6 +2,7 @@ idf_component_register(
     SRCS "main.c"
     INCLUDE_DIRS "."
     REQUIRES
+        blackbox_contracts
         blackbox_core
         blackbox_storage
         blackbox_imu_i2c
