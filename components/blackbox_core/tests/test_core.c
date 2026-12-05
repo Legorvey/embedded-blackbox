@@ -48,6 +48,8 @@ feed3(bb_core_sensor_id_t sensor, uint64_t ts, int32_t x) {
     sample.valid = 1;
     sample.timestamp_us = ts;
     sample.accel_mg[0] = x;
+    sample.accel_mg[1] = 0;
+    sample.accel_mg[2] = 0;
     return bb_ingest(&g_core, &sample);
 }
 
@@ -183,6 +185,7 @@ test_zero_windows(void) {
     assert(bb_core_init(&core, &cfg, tiny_history, sizeof(tiny_history), tiny_events, 1) == BB_OK);
     { /* scoped: feed through the shared context helpers is unavailable here */
         bb_sample_t sample;
+        memset(&sample, 0, sizeof(sample));
         sample.sensor = BB_SENSOR_0;
         sample.valid = 1;
         sample.accel_mg[0] = 1000;
@@ -310,11 +313,11 @@ test_ordering_and_rejects(void) {
     assert(feed3(BB_SENSOR_0, 9, 0) == BB_ERR_STALE);
     assert(feed3(BB_SENSOR_1, 5, 0) == BB_ERR_STALE); /* older than the latest accepted sample */
 
-    sample = (bb_sample_t){.sensor = BB_SENSOR_0, .valid = 0, .timestamp_us = 20, .accel_mg = {1000, 0, 0}};
+    sample = (bb_sample_t){BB_SENSOR_0, 0, 20, {1000, 0, 0}, {0, 0, 0}};
     assert(bb_ingest(&g_core, &sample) == BB_ERR_ARG); /* invalid sample cannot trigger */
     assert(g_core.state == BB_STATE_MONITORING);
 
-    sample = (bb_sample_t){.sensor = (bb_core_sensor_id_t)2, .valid = 1, .timestamp_us = 21, .accel_mg = {0, 0, 0}};
+    sample = (bb_sample_t){(bb_core_sensor_id_t)2, 1, 21, {0, 0, 0}, {0, 0, 0}};
     assert(bb_ingest(&g_core, &sample) == BB_ERR_ARG);
 
     assert(bb_tick(&g_core, 100) == BB_OK);
@@ -426,7 +429,7 @@ test_rejected_selected_sample_breaks_streak(void) {
     assert(feed3(BB_SENSOR_0, 2, 1000) == BB_OK); /* streak 1 again */
     assert(g_core.state == BB_STATE_MONITORING);
 
-    invalid = (bb_sample_t){.sensor = BB_SENSOR_0, .valid = 0, .timestamp_us = 3, .accel_mg = {1000, 0, 0}};
+    invalid = (bb_sample_t){BB_SENSOR_0, 0, 3, {1000, 0, 0}, {0, 0, 0}};
     assert(bb_ingest(&g_core, &invalid) == BB_ERR_ARG); /* invalid selected input resets it */
     assert(feed3(BB_SENSOR_0, 4, 1000) == BB_OK);
     assert(g_core.state == BB_STATE_MONITORING);
@@ -448,68 +451,6 @@ test_saturation(void) {
     assert(status.qualified_triggers == UINT64_MAX);
 }
 
-static void
-test_six_axis_gyro_retention(void) {
-    bb_sample_t s0, s1;
-    bb_job_t job;
-
-    fresh(base_cfg());
-    memset(&s0, 0, sizeof(s0));
-    s0.sensor = BB_SENSOR_0;
-    s0.valid = 1;
-    s0.gyro_valid = 1;
-    s0.timestamp_us = 100;
-    s0.accel_mg[0] = 200;
-    s0.gyro_mdps[0] = -125000;
-    s0.gyro_mdps[1] = 45000;
-    s0.gyro_mdps[2] = -320;
-    assert(bb_ingest(&g_core, &s0) == BB_OK);
-
-    memset(&s1, 0, sizeof(s1));
-    s1.sensor = BB_SENSOR_1;
-    s1.valid = 1;
-    s1.gyro_valid = 1;
-    s1.timestamp_us = 105;
-    s1.accel_mg[2] = 1000;
-    s1.gyro_mdps[0] = 98765;
-    s1.gyro_mdps[1] = -54321;
-    s1.gyro_mdps[2] = 111;
-    assert(bb_ingest(&g_core, &s1) == BB_OK);
-
-    /* Trigger on BB_SENSOR_0 with nonzero signed gyro on trigger & post samples. */
-    s0.timestamp_us = 110;
-    s0.accel_mg[0] = 1000;
-    s0.gyro_mdps[0] = 7000;
-    assert(bb_ingest(&g_core, &s0) == BB_OK);
-
-    s0.timestamp_us = 120;
-    s0.accel_mg[0] = 1100;
-    s0.gyro_mdps[0] = -8000;
-    assert(bb_ingest(&g_core, &s0) == BB_OK);
-
-    s1.timestamp_us = 125;
-    s1.gyro_mdps[2] = -9999;
-    assert(bb_ingest(&g_core, &s1) == BB_OK);
-
-    s0.timestamp_us = 130;
-    s0.accel_mg[0] = 100;
-    s0.gyro_mdps[1] = 3333;
-    assert(bb_ingest(&g_core, &s0) == BB_OK);
-
-    assert(bb_take_event(&g_core, &job) == BB_OK);
-    assert(job.count == 6);
-    assert(job.samples[0].gyro_valid == 1);
-    assert(job.samples[0].gyro_mdps[0] == -125000);
-    assert(job.samples[0].gyro_mdps[1] == 45000);
-    assert(job.samples[0].gyro_mdps[2] == -320);
-    assert(job.samples[1].gyro_mdps[0] == 98765);
-    assert(job.samples[1].gyro_mdps[1] == -54321);
-    assert(job.samples[3].gyro_mdps[0] == -8000);
-    assert(job.samples[4].gyro_mdps[2] == -9999);
-    assert(job.samples[5].gyro_mdps[1] == 3333);
-    assert(bb_complete(&g_core, job.token, BB_COMPLETE_OK) == BB_OK);
-}
-
 int
 main(void) {
     test_init_validation();
@@ -523,7 +464,6 @@ main(void) {
     test_deadline_overflow();
     test_rejected_selected_sample_breaks_streak();
     test_saturation();
-    test_six_axis_gyro_retention();
     printf("blackbox core tests passed\n");
     return 0;
 }

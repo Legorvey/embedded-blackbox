@@ -1,47 +1,53 @@
-# Upstream Synchronization Record
+# Upstream Synchronization Log
 
-- **Canonical Repository (`origin`):** `https://github.com/Legorvey/embedded-blackbox.git`
-- **Contributor Upstream (`trialdy`):** `https://github.com/V0ire/esp32s3-motion-blackbox.git`
-- **Source Branch:** `main`
-- **Imported Upstream Commit SHA:** `3b734543416dc2e246be2548b594670d9e1427af`
+## Integrated Upstream State
+
 - **Active Canonical Branch:** `feat/monorepo`
-- **Authorization:** Team-confirmed Motion Event Black Box architecture, Trialdy Core/orchestration baseline, and contributor redistribution/adaptation permission.
+- **Previous Integrated Upstream SHA:** `3b734543416dc2e246be2548b594670d9e1427af`
+- **Current Integrated Upstream SHA:** `7b51c3857a89079f9fefc0751bccc0f972038fef`
+- **Upstream Commits Integrated:**
+  - `47daa58` — I2C transaction still failed
+  - `7b51c38` — FreeRTOS clean, Time Scheduling implemented
 
-## Component Provenance & Attribution
+## Adopted Upstream Changes (Trialdy-First Baseline)
 
-| Component | Source / Provenance | Primary Author / Submitter | Status |
-|---|---|---|---|
-| `components/blackbox_storage/` | Canonical `e8e99b2` (unchanged) | Aditya | Canonical, hardened, 9/9 host tests |
-| `components/blackbox_core/` | `trialdy/main` (`3b73454`) + LwRB (MIT) | Trialdy | Canonical Core & LwRB |
-| `components/blackbox_imu_spi/` | Hardened `imu_integration_workbench/` | Abraham (dual-IMU package; authorship boundaries pending) | Canonical, adapted to Core |
-| `components/blackbox_imu_i2c/` | Hardened `imu_integration_workbench/` | Dzikra (MPU6050) / Abraham | Canonical, adapted to Core |
-| `components/blackbox_interface/` | Hardened `interface_integration_workbench/` | Fakih | Canonical, adapted to Core + LED adapter |
-| `main/`, `CMakeLists.txt`, `partitions.csv`, `sdkconfig.defaults` | `trialdy/main` (`3b73454`) | Trialdy | Canonical with `GPIO_NUM_NC` safety guards |
+1. **Core (`components/blackbox_core/`):**
+   - Added `int32_t gyro_mdps[3]` to `bb_sample_t` in `blackbox_core.h` (40-byte aligned).
+   - Updated `components/blackbox_core/tests/test_core.c`.
+2. **Application & FreeRTOS Tasking (`main/`):**
+   - Adopted `main/main.c`, `main/app_tasks.h`, `main/app_mpu_task.c`, `main/app_bmi_task.c`, `main/app_storage_task.c`, `main/board_config.h`, and `main/CMakeLists.txt`.
+   - Dual-core schedule: Core 1 (`core_fsm_task` Prio 10, `app_bmi_task` Prio 9 with +5 ms phase offset, `app_mpu_task` Prio 8); Core 0 (`app_storage_task` Prio 6, `blackbox_interface` HTTP/SoftAP/OLED).
+3. **Hardware & Board Configuration (`main/board_config.h`, `sdkconfig.defaults`):**
+   - Target: ESP32-S3-WROOM-1-N16R8 (16 MB Flash, 8 MB Octal PSRAM `CONFIG_SPIRAM_MODE_OCT=y`).
+   - `CONFIG_FATFS_LFN_NONE=y` (strict 8.3 filenames, no heap LFN).
+   - microSD v474 on SPI2, BMI160 on SPI3 (2 MHz, CS GPIO4), GY-521 MPU6050 on I2C0 (100 kHz, SDA GPIO17, SCL GPIO18), SSD1306 128x32 OLED enabled on I2C1 (SDA GPIO1, SCL GPIO2).
+   - Capture window: 5s pre + 5s post (`BB_PRE_COUNT=1000`, `BB_POST_COUNT=1000`, `BB_EVENT_CAPACITY=2001`) in `EXT_RAM_BSS_ATTR` PSRAM.
+4. **Drivers & Interface:**
+   - `blackbox_imu_i2c`: accepts MPU-6050 (`0x68`) and compatible GY-521 dies (`0x70..0x75`), performs `PWR_MGMT_1=0x80` reset before wake.
+   - `blackbox_imu_spi`, `blackbox_interface`, and `blackbox_storage` reconciled to `7b51c38`.
+5. **Diagnostic Projects:**
+   - Integrated `test_sd/` and `test_hw/` as independent diagnostic projects (excluded from root `CMakeLists.txt`).
 
-## Local Modifications & Deviations
+## Superseded Phase 15 Provisional Implementations
 
-1. **`components/blackbox_interface/`**: Added `bb_interface_set_led_gpio(gpio_num_t)` compatibility adapter so `main/main.c` calls it unchanged while preserving hardened Wi-Fi/HTTP/OLED/reader-lease behavior.
-2. **`main/board_config.h`**: Preserved `GPIO_NUM_NC` and `BB_ENABLE_OLED=0` safe defaults; added `BB_SPI_SENSOR_BACKEND` (`BB_SPI_BACKEND_BMI160` default, `BB_SPI_BACKEND_ADXL345` legacy) and `BB_PROFILE_TRIALDY_PROPOSED` / `BB_BUILD_TEST_ENABLE_ALL` (`COMPILE/LINK TEST ONLY â€” DO NOT FLASH`).
-3. **`components/blackbox_imu_spi/`**: Added native ESP-IDF v5.4.4 BMI160 SPI driver (`bb_bmi160_spi.c`, `include/bb_bmi160_spi.h`) while preserving ADXL345 (`blackbox_imu_spi.c/.h`).
-5. **Phase 13B Verification & Alignment**: Recovered ESP-IDF v5.4.4 native builds (default safe + `BB_PROFILE_TRIALDY_PROPOSED`), verified BMI160 Core->Storage E2E (`BB_SENSOR_BMI160_SPI = 3`), moved Interface/OLED 128x32 host tests to canonical `tests/`, and updated `blackbox_interface.c` status label to `BMI160 SPI`. Upstream SHA unchanged.
-5. **`components/blackbox_interface/Kconfig`**: Updated `BB_INTERFACE_LED_GPIO` default to `-1` (disabled; GPIO2 allocated to `OLED_SCL`) and `BB_INTERFACE_OLED_HEIGHT` default to `32`.
+Retired to maintain a single active owner per peripheral and one Core FSM owner:
+- `main/bb_core_fsm.c`, `main/bb_core_fsm.h`
+- `components/blackbox_contracts/`
+- `components/blackbox_imu_i2c/bb_mpu6050_acq.c`, `components/blackbox_imu_i2c/include/bb_mpu6050_acq.h`
+- `components/blackbox_imu_spi/bb_bmi160_acq.c`, `components/blackbox_imu_spi/include/bb_bmi160_acq.h`, `components/blackbox_imu_spi/bb_bmi160_spi.c`, `components/blackbox_imu_spi/include/bb_bmi160_spi.h`
+- `components/blackbox_interface/bb_oled_ssd1306.c`, `components/blackbox_interface/include/bb_oled_ssd1306.h`, `components/blackbox_interface/Kconfig`
+- `components/blackbox_storage/blackbox_storage_writer.c`, `components/blackbox_storage/include/blackbox_storage_writer.h`, `components/blackbox_storage/bb_storage_internal.h`
 
-## Licenses & Third-Party Notices
+## Verification Results
 
-- **LwRB (`components/blackbox_core/vendor/lwrb/`):** MIT License preserved (`LICENSE`, `UPSTREAM.md`), including Trialdy's whole-record overwrite extension (`lwrb_ex.c`).
+- **Storage Host & Cross-Compile Suite (`components/blackbox_storage/tests/run_tests.ps1`):** `PASS` (11/11 host tests passed; `xtensa-esp-elf-gcc` cross-compile 0 warnings).
+- **ESP-IDF v5.4.4 `esp32s3` Build (`idf.py build` + `idf.py size`):** `PASS` (exit code 0).
+  - Total image size: `931140` bytes (`bootloader.bin`: `0x51c0` bytes, 36% free).
+  - DIRAM: `325287 / 341760` bytes (`95.18%` used, `16473` bytes remaining).
+  - IRAM: `16383 / 16384` bytes (`99.99%` used, `1` byte remaining).
+- **Legacy `tests/run_tests.ps1`:** Not applicable to `7b51c38` (references retired Phase 15 provisional modules).
 
-## Future Upstream Synchronization Workflow
+## Remaining Hardware Acceptance Tasks
 
-1. Manually fetch upstream: `git fetch --no-tags trialdy`
-2. Compare recorded SHA (`3b734543416dc2e246be2548b594670d9e1427af`) against `trialdy/main`.
-3. Inspect upstream deltas: `git diff 3b734543416dc2e246be2548b594670d9e1427af..trialdy/main --stat`
-4. Reconcile reviewed changes into canonical components without merging unrelated histories or overwriting `blackbox_storage/` and peripheral hardening.
-5. Preserve `GPIO_NUM_NC` defaults and `board_config.h` safety guards.
-6. Run host regression suites (Storage, Core, LwRB, IMU, Interface/OLED) and native ESP-IDF v5.4.4 builds.
-7. Update the recorded SHA in this file only after successful verification.
-
-## Phase 15F Upstream Reconciliation Checklist
-
-- [ ] Fetch and selectively reconcile Trialdy's actual source changes (`git fetch --no-tags trialdy`) against `3b734543416dc2e246be2548b594670d9e1427af`.
-- [ ] Preserve five-owner FreeRTOS topology, `GPIO_NUM_NC` defaults, `format_if_mount_failed == false`, and `blackbox_storage/` hardening.
-- [ ] Re-run host regression suites and ESP-IDF builds after reconciliation.
+- Physical microSD v474 media insertion, mount, and end-to-end event CSV persistence verification (SD media was reported unavailable during latest team test).
+- Physical shock-trigger end-to-end verification across MPU6050 + BMI160 + OLED + SoftAP HTTP download.

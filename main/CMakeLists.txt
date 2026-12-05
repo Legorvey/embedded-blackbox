@@ -1,8 +1,11 @@
 idf_component_register(
-    SRCS "main.c" "bb_core_fsm.c"
+    SRCS
+        "main.c"
+        "app_mpu_task.c"
+        "app_bmi_task.c"
+        "app_storage_task.c"
     INCLUDE_DIRS "."
     REQUIRES
-        blackbox_contracts
         blackbox_core
         blackbox_storage
         blackbox_imu_i2c
@@ -12,4 +15,5 @@ idf_component_register(
         esp_timer
         freertos
         log
+        nvs_flash
 )
