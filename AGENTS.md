@@ -10,15 +10,15 @@ Sebelum bertindak, baca gerbang dokumen sesuai jenis tugas:
 
 | Jenis Tugas | Dokumen Wajib Baca Pertama |
 |---|---|
-| Pertanyaan umum / orientasi | [`AI_CONTEXT.md`](./AI_CONTEXT.md), [`docs/ai-handoff/READING_ROUTER.md`](./docs/ai-handoff/READING_ROUTER.md) |
-| Kebutuhan SRS, audit rekayasa, & keselamatan 12V | [`docs/architecture/requirements-and-audit.md`](./docs/architecture/requirements-and-audit.md), [`docs/decisions/open-questions-and-risks.md`](./docs/decisions/open-questions-and-risks.md) |
-| Penjelasan & edukasi mahasiswa | [`docs/learning/README.md`](./docs/learning/README.md), modul terkait di [`docs/modules/README.md`](./docs/modules/README.md) |
-| Pekerjaan pada `blackbox_storage` | [`components/blackbox_storage/README.md`](./components/blackbox_storage/README.md), [`docs/modules/storage/README.md`](./docs/modules/storage/README.md) |
-| Pekerjaan pada driver Power (`MCP3008` / `INA219`) | [`docs/modules/adc-spi/README.md`](./docs/modules/adc-spi/README.md), [`docs/modules/power-i2c/README.md`](./docs/modules/power-i2c/README.md) |
-| Pekerjaan pada Interface / OLED workbench lokal | [`docs/modules/interface/README.md`](./docs/modules/interface/README.md), [`docs/modules/oled/README.md`](./docs/modules/oled/README.md) |
-| Persiapan integrasi `blackbox_core` | [`docs/modules/core/README.md`](./docs/modules/core/README.md), [`docs/architecture/data-contracts.md`](./docs/architecture/data-contracts.md) |
-| Verifikasi, audit, atau klaim uji | [`docs/verification/verification-status.md`](./docs/verification/verification-status.md), [`docs/ai-handoff/VERIFICATION_RULES.md`](./docs/ai-handoff/VERIFICATION_RULES.md) |
-| Memproses output AI eksternal | [`docs/ai-handoff/HANDOFF_PROTOCOL.md`](./docs/ai-handoff/HANDOFF_PROTOCOL.md) |
+| Pertanyaan umum / orientasi | [`AI Context.md`](./support/development/AI%20Context.md), [`READING_ROUTER.md`](./support/documentation/ai-handoff/READING_ROUTER.md) |
+| Kebutuhan SRS, audit rekayasa, & keselamatan 12V | [`requirements-and-audit.md`](./support/documentation/architecture/requirements-and-audit.md), [`open-questions-and-risks.md`](./support/documentation/decisions/open-questions-and-risks.md) |
+| Penjelasan & edukasi mahasiswa | [`learning/README.md`](./support/documentation/learning/README.md), modul terkait di [`modules/README.md`](./support/documentation/modules/README.md) |
+| Pekerjaan pada `blackbox_storage` | [`blackbox_storage/README.md`](./blackbox_storage/README.md), [`modules/storage/README.md`](./support/documentation/modules/storage/README.md) |
+| Pekerjaan pada driver Power (`MCP3008` / `INA219`) | [`modules/adc-spi/README.md`](./support/documentation/modules/adc-spi/README.md), [`modules/power-i2c/README.md`](./support/documentation/modules/power-i2c/README.md) |
+| Pekerjaan pada Interface / OLED workbench lokal | [`modules/interface/README.md`](./support/documentation/modules/interface/README.md), [`modules/oled/README.md`](./support/documentation/modules/oled/README.md) |
+| Persiapan integrasi `blackbox_core` | [`modules/core/README.md`](./support/documentation/modules/core/README.md), [`data-contracts.md`](./support/documentation/architecture/data-contracts.md) |
+| Verifikasi, audit, atau klaim uji | [`Verification Status.md`](./support/documentation/verification/Verification%20Status.md), [`VERIFICATION_RULES.md`](./support/documentation/ai-handoff/VERIFICATION_RULES.md) |
+| Memproses output AI eksternal | [`HANDOFF_PROTOCOL.md`](./support/documentation/ai-handoff/HANDOFF_PROTOCOL.md) |
 
 ---
 

@@ -1,5 +1,7 @@
 # ESP-IDF generated build artifacts
 /build/
+/support/testing/test_hw/build/
+/support/testing/test_sd/build/
 /build_test_*/
 /sdkconfig
 /sdkconfig.old
@@ -49,7 +51,7 @@ venv/
 # Local-only original contributor submissions (unauthorized for public commit)
 /blackbox_imu/
 /blackbox_imu_sensors/
-/blackbox_interface/
+/source_refs/trialdy_phase15_inputs/
 
 # Local-only integration workbenches (unauthorized for public commit)
 /imu_integration_workbench/
