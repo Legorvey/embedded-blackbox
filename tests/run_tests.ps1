@@ -76,7 +76,7 @@ try {
 
     # 1. Upstream blackbox_core: LwRB
     Invoke-HostSuite -Name "blackbox_core / test_lwrb" -Gcc $MinGwGcc -ExePath "$BuildDir\test_lwrb.exe" -CompilerArgs @(
-        "-std=c11", "-Wall", "-Wextra", "-Werror",
+        "-std=c11", "-Wall", "-Wextra", "-Werror", "-D__USE_MINGW_ANSI_STDIO=1",
         "-I$ProjRoot\components\blackbox_core\include",
         "-I$ProjRoot\components\blackbox_core\vendor\lwrb\include",
         "$ProjRoot\components\blackbox_core\vendor\lwrb\lwrb.c",
@@ -86,7 +86,7 @@ try {
 
     # 2. Upstream blackbox_core: Core FSM & completion-token lifecycle
     Invoke-HostSuite -Name "blackbox_core / test_core" -Gcc $MinGwGcc -ExePath "$BuildDir\test_core.exe" -CompilerArgs @(
-        "-std=c11", "-Wall", "-Wextra", "-Werror",
+        "-std=c11", "-Wall", "-Wextra", "-Werror", "-D__USE_MINGW_ANSI_STDIO=1",
         "-I$ProjRoot\components\blackbox_core\include",
         "-I$ProjRoot\components\blackbox_core\vendor\lwrb\include",
         "$ProjRoot\components\blackbox_core\vendor\lwrb\lwrb.c",
@@ -97,7 +97,7 @@ try {
 
     # 3. Upstream blackbox_storage: persistence, fault injection, reader lease, CRC32
     Invoke-HostSuite -Name "blackbox_storage / test_blackbox_storage_host" -Gcc $MinGwGcc -ExePath "$BuildDir\test_storage.exe" -CompilerArgs @(
-        "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+        "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-D__USE_MINGW_ANSI_STDIO=1",
         "-DBB_STORAGE_HOST_TEST=1",
         "-I$ProjRoot\components\blackbox_storage\include",
         "$ProjRoot\components\blackbox_storage\blackbox_storage.c",
