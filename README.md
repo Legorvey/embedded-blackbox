@@ -263,7 +263,7 @@ idf.py -p <PORT> flash monitor
 | **LwRB Host Suite** | Whole-record overwrite semantics | **PASS** | Relocated host runner |
 | **Storage Host Suite** | `.TMP`→`.CSV`, CRC-32, fault injection, reader-lease | **11/11 PASS** | Relocated host runner |
 | **Native `esp32s3` Build** | Firmware image & static D/IRAM (`df9e848`) | **939,460 B** | Static D/IRAM: `121,307 / 341,760 B` (~35.5%) |
-| **Post-Relocation Native Build** | `idf.py build` on `feat/monorepo` | **BLOCKED (Env)** | `export.ps1` failed: missing `IDF_TOOLS_PATH` toolchains |
+| **Post-Relocation Native Build** | `idf.py -B C:\tmp\bb_release build` on `feat/monorepo` | **PASS** | `0xe5650` B (939,600 B); 16 MB Flash, Octal PSRAM, `.ext_ram.bss` |
 | **Physical Hardware** | Integrated dual-IMU, SD, SoftAP, OLED runtime | **UNVERIFIED** | Contributor `test_hw` diagnostics reported separately |
 
 Enabling `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y` in [`sdkconfig.defaults`](sdkconfig.defaults) moved the 120 KiB capture buffers (`s_history_mem`, `s_event_buf`) into `.ext_ram.bss`, reducing static D/IRAM usage from **95.18%** to **~35.5%** (`121,307 / 341,760` bytes). Static D/IRAM usage reflects compile-time link layout, not runtime free heap.
