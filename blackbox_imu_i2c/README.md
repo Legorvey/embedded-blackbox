@@ -1,14 +1,33 @@
-# `blackbox_imu_i2c`
+# `blackbox_imu_i2c` — MPU6050 I2C0 Driver
 
-**Primary Owner:** Dzikra
+## Responsibility
+Provides the ESP-IDF I2C master driver for the GY-521 **MPU6050** 6-axis IMU on `I2C_NUM_0`, outputting acceleration in milli-g (`mg`) and angular rate in milli-degrees per second (`mdps`).
 
-## Purpose
-MPU6050 / GY-521 6-axis IMU driver over I2C0 (`100 kHz`, SDA `GPIO 17`, SCL `GPIO 18`) for the ESP32-S3 Motion Event Black Box.
+## Source & Header Files
+- Public header: `include/blackbox_imu_i2c.h`
+- Implementation: `blackbox_imu_i2c.c`
+- Build manifest: `CMakeLists.txt`
 
-## Source Structure
-- `blackbox_imu_i2c.c` — I2C0 initialization, `PWR_MGMT_1=0x80` reset/wake sequence, `WHO_AM_I` (`0x68` and `0x70..0x75` compatible dies), and sample acquisition.
-- `include/blackbox_imu_i2c.h` — Public driver API.
-- `CMakeLists.txt` — ESP-IDF component registration.
+## Public API & Contract
+- `mpu6050_init(const mpu6050_config_t *cfg)`: Initializes `I2C_NUM_0` (100 kHz, default `GPIO 17` SDA / `GPIO 18` SCL, address `0x68`), verifies `WHO_AM_I` (`0x68` or `0x70..0x75`), and configures accelerometer/gyroscope ranges.
+- `mpu6050_read_sample(mpu6050_sample_t *out)`: Reads raw 14-byte burst registers and converts them to `int32_t` `mg` and `mdps`.
+- `mpu6050_deinit(void)`: Releases the I2C device and bus handles.
 
-## Integration Responsibilities
-- Samples MPU6050 accelerometer/gyroscope data at ~100 Hz on Core 1 (`app_mpu_task`, Priority 8) and pushes `bb_sample_t` records into `blackbox_core`.
+## Dependencies
+- ESP-IDF `driver/i2c_master` (`I2C_NUM_0`).
+- Hardware: GY-521 MPU6050 (3.3 V, `AD0 = GND`).
+
+## Error Handling
+- Returns `esp_err_t` (`ESP_ERR_INVALID_ARG`, `ESP_ERR_NOT_FOUND` on `WHO_AM_I` mismatch, or I2C bus timeout errors).
+- `app_mpu_task` in `main/` marks the sensor offline if no valid sample is received within `BB_IMU_FAULT_TIMEOUT_US` (500 ms).
+
+## Testing
+Run the host mock test via the relocated runner:
+```powershell
+powershell -ExecutionPolicy Bypass -File support\testing\host\run_tests.ps1
+```
+Host test source: `support/testing/host/test_mpu6050_i2c_host.c`.
+
+## Ownership
+- **Primary Owner:** Dzikra Zaidan Zahran
+- **Integration:** Trialdy Yudis Putra (`main/app_mpu_task.c`)

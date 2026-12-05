@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 230" width="820" height="230" role="img" aria-label="Event detection and capture timeline">
+  <rect x="0" y="0" width="820" height="230" rx="10" fill="#0F172A"/>
+  <text x="24" y="30" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="600">Event Capture Timeline (200 rec/s nominal, 2001 records max)</text>
+
+  <!-- Phase blocks -->
+  <rect x="24" y="54" width="230" height="58" rx="6" fill="#1E293B" stroke="#38BDF8" stroke-width="1.5"/>
+  <text x="139" y="79" text-anchor="middle" fill="#38BDF8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600">Pre-Event Rolling History</text>
+  <text x="139" y="98" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">LwRB: 1000 rec (~5.0 s)</text>
+
+  <rect x="264" y="54" width="120" height="58" rx="6" fill="#1E293B" stroke="#F59E0B" stroke-width="1.8"/>
+  <text x="324" y="79" text-anchor="middle" fill="#F59E0B" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600">Trigger Streak</text>
+  <text x="324" y="98" text-anchor="middle" fill="#FDE68A" font-family="ui-monospace, monospace" font-size="11">3x &gt;= 2000 mg</text>
+
+  <rect x="394" y="54" width="220" height="58" rx="6" fill="#1E293B" stroke="#0284C7" stroke-width="1.5"/>
+  <text x="504" y="79" text-anchor="middle" fill="#38BDF8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600">Post-Trigger Capture</text>
+  <text x="504" y="98" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">1000 rec (~5.0 s, 6.5s max)</text>
+
+  <rect x="624" y="54" width="172" height="58" rx="6" fill="#1E293B" stroke="#64748B" stroke-width="1.5"/>
+  <text x="710" y="79" text-anchor="middle" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600">Frozen Lease &amp; SD</text>
+  <text x="710" y="98" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">.TMP -&gt; .CSV + CRC32</text>
+
+  <!-- Timeline axis -->
+  <line x1="24" y1="145" x2="796" y2="145" stroke="#475569" stroke-width="2"/>
+  <circle cx="324" cy="145" r="5" fill="#F59E0B"/>
+  <text x="324" y="168" text-anchor="middle" fill="#F59E0B" font-family="ui-monospace, monospace" font-size="11">t = 0 (trigger_index)</text>
+  <text x="139" y="168" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">offset_ms &lt; 0</text>
+  <text x="504" y="168" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">offset_ms &gt; 0</text>
+  <text x="710" y="168" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">bb_complete(token)</text>
+
+  <!-- Footer note -->
+  <text x="24" y="204" fill="#94A3B8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">Rearm hysteresis: selected trigger source must drop below 1200 mg. Single-IMU mode halves window to 500 + 1 + 500 records.</text>
+</svg>
