@@ -12,7 +12,7 @@
 #>
 
 $ErrorActionPreference = "Stop"
-$ProjRoot = Split-Path -Parent $PSScriptRoot
+$ProjRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 $BuildDir = Join-Path $ProjRoot "build_test_host"
 $SdSimDir = Join-Path $ProjRoot "build_test_sdcard"
 
@@ -77,31 +77,31 @@ try {
     # 1. Upstream blackbox_core: LwRB
     Invoke-HostSuite -Name "blackbox_core / test_lwrb" -Gcc $MinGwGcc -ExePath "$BuildDir\test_lwrb.exe" -CompilerArgs @(
         "-std=c11", "-Wall", "-Wextra", "-Werror", "-D__USE_MINGW_ANSI_STDIO=1",
-        "-I$ProjRoot\components\blackbox_core\include",
-        "-I$ProjRoot\components\blackbox_core\vendor\lwrb\include",
-        "$ProjRoot\components\blackbox_core\vendor\lwrb\lwrb.c",
-        "$ProjRoot\components\blackbox_core\vendor\lwrb\lwrb_ex.c",
-        "$ProjRoot\components\blackbox_core\tests\test_lwrb.c"
+        "-I$ProjRoot\blackbox_core\include",
+        "-I$ProjRoot\blackbox_core\vendor\lwrb\include",
+        "$ProjRoot\blackbox_core\vendor\lwrb\lwrb.c",
+        "$ProjRoot\blackbox_core\vendor\lwrb\lwrb_ex.c",
+        "$ProjRoot\blackbox_core\tests\test_lwrb.c"
     )
 
     # 2. Upstream blackbox_core: Core FSM & completion-token lifecycle
     Invoke-HostSuite -Name "blackbox_core / test_core" -Gcc $MinGwGcc -ExePath "$BuildDir\test_core.exe" -CompilerArgs @(
         "-std=c11", "-Wall", "-Wextra", "-Werror", "-D__USE_MINGW_ANSI_STDIO=1",
-        "-I$ProjRoot\components\blackbox_core\include",
-        "-I$ProjRoot\components\blackbox_core\vendor\lwrb\include",
-        "$ProjRoot\components\blackbox_core\vendor\lwrb\lwrb.c",
-        "$ProjRoot\components\blackbox_core\vendor\lwrb\lwrb_ex.c",
-        "$ProjRoot\components\blackbox_core\blackbox_core.c",
-        "$ProjRoot\components\blackbox_core\tests\test_core.c"
+        "-I$ProjRoot\blackbox_core\include",
+        "-I$ProjRoot\blackbox_core\vendor\lwrb\include",
+        "$ProjRoot\blackbox_core\vendor\lwrb\lwrb.c",
+        "$ProjRoot\blackbox_core\vendor\lwrb\lwrb_ex.c",
+        "$ProjRoot\blackbox_core\blackbox_core.c",
+        "$ProjRoot\blackbox_core\tests\test_core.c"
     )
 
     # 3. Upstream blackbox_storage: persistence, fault injection, reader lease, CRC32
     Invoke-HostSuite -Name "blackbox_storage / test_blackbox_storage_host" -Gcc $MinGwGcc -ExePath "$BuildDir\test_storage.exe" -CompilerArgs @(
         "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-D__USE_MINGW_ANSI_STDIO=1",
         "-DBB_STORAGE_HOST_TEST=1",
-        "-I$ProjRoot\components\blackbox_storage\include",
-        "$ProjRoot\components\blackbox_storage\blackbox_storage.c",
-        "$ProjRoot\components\blackbox_storage\tests\test_blackbox_storage_host.c"
+        "-I$ProjRoot\blackbox_storage\include",
+        "$ProjRoot\blackbox_storage\blackbox_storage.c",
+        "$ProjRoot\blackbox_storage\tests\test_blackbox_storage_host.c"
     )
 
     Write-Host ""

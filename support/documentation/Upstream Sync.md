@@ -9,6 +9,21 @@
   - `47daa58` — I2C transaction still failed
   - `7b51c38` — FreeRTOS clean, Time Scheduling implemented
 
+## Path Mapping (Trialdy Upstream -> Canonical Repository)
+
+Trialdy's upstream repository continues to use `components/<component>/`, while this canonical repository places the five team components at root:
+
+| Trialdy Upstream Path | Canonical Repository Path |
+|---|---|
+| `components/blackbox_core/` | `blackbox_core/` |
+| `components/blackbox_storage/` | `blackbox_storage/` |
+| `components/blackbox_imu_spi/` | `blackbox_imu_spi/` |
+| `components/blackbox_imu_i2c/` | `blackbox_imu_i2c/` |
+| `components/blackbox_interface/` | `blackbox_interface/` |
+| `main/` | `main/` |
+| `test_hw/` | `support/testing/test_hw/` |
+| `test_sd/` | `support/testing/test_sd/` |
+
 ## Adopted Upstream Changes (Trialdy-First Baseline)
 
 1. **Core (`components/blackbox_core/`):**
