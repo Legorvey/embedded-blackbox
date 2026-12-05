@@ -37,3 +37,19 @@
 - [ ] Exercise no-SD and controlled sensor-failure scenarios.
 - [ ] Test concurrent HTTP download during event capture.
 - [ ] Measure sampling rates, drops, write latency, minimum heap, and stack HWM.
+
+## Phase 16B — Post-Reconciliation Stabilization (2026-12-05)
+
+- **Integrated Upstream SHA:** `7b51c3857a89079f9fefc0751bccc0f972038fef` (Trialdy-first reconciliation on `feat/monorepo`).
+- **PSRAM / Flash Fix:** Removed stale `sdkconfig` (`4MB`, `CONFIG_SPIRAM` unset) and regenerated from `sdkconfig.defaults` (`16MB` Flash, `CONFIG_SPIRAM=y`, `CONFIG_SPIRAM_MODE_OCT=y`, `CONFIG_SPIRAM_SPEED_80M=y`, `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y`).
+- **Memory Footprint (`esp_idf_size` & linker map):**
+  - `s_event_buf` (80,040 B), `s_writer_samples` (80,040 B), and `s_history_mem` (40,041 B) placed in `.ext_ram.bss` (Octal PSRAM, 212,780 B total).
+  - Static D/IRAM reduced from 325,287 B (95.18%) to **121,307 B (35.5% used, 220,453 B remaining)**.
+  - Total image size: **939,460 B** (`0xe5650` B, 55% app partition free).
+- **Capture & Storage Contracts:** `BB_PRE_COUNT=1000`, `BB_POST_COUNT=1000`, `BB_EVENT_CAPACITY=2001 <= BB_STORAGE_MAX_SAMPLES (2048)`, `BB_MAX_POST_US=6500000ULL` (halved to 500+500 in single-IMU mode), signed 6-axis CSV v1, `bb_take_event`/`bb_complete` token lifecycle, and `bb_storage_find_max_event_id()` continuity verified in source.
+- **Host Regression (`tests/run_tests.ps1`):**
+  - `blackbox_core / test_lwrb`: **PASS**
+  - `blackbox_core / test_core`: **PASS**
+  - `blackbox_storage / test_blackbox_storage_host`: **10/11 PASS** (1 fail in `test_csv_serialization_and_crc32` line 539 due to `tdm64-1` GCC 4.9.2 MSVCRT `snprintf` small-buffer return value).
+  - Obsolete Phase 15-only host tests (`test_contracts_host.c`, `test_core_fsm_host.c`, `test_bmi160_e2e_host.c`, `test_blackbox_interface_host.c`, `test_oled_ssd1306_host.c`, `test_mpu6050_i2c_host.c`, `test_bmi160_spi_host.c`) excluded from runner.
+- **Hardware Status:** `UNVERIFIED ON HARDWARE` (physical bring-up, runtime free heap, stack HWM, v474 SD on SPI2, IMUs, OLED, and Wi-Fi HTTP download pending).

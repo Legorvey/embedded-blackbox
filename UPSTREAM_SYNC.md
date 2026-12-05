@@ -51,3 +51,10 @@ Retired to maintain a single active owner per peripheral and one Core FSM owner:
 
 - Physical microSD v474 media insertion, mount, and end-to-end event CSV persistence verification (SD media was reported unavailable during latest team test).
 - Physical shock-trigger end-to-end verification across MPU6050 + BMI160 + OLED + SoftAP HTTP download.
+
+## Phase 16B Stabilization (2026-12-05)
+
+- **Upstream SHA:** `7b51c3857a89079f9fefc0751bccc0f972038fef` (unchanged).
+- **PSRAM & Flash:** `sdkconfig` regenerated from `sdkconfig.defaults` for ESP32-S3-N16R8 (16 MB Flash, 8 MB Octal PSRAM, `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y`), moving 200,121 B of capture/staging buffers into `.ext_ram.bss` and reducing static D/IRAM to 121,307 B (35.5%).
+- **Host Runner:** `tests/run_tests.ps1` updated to run reconciled `test_lwrb`, `test_core`, and `components/blackbox_storage/tests/test_blackbox_storage_host.c`.
+- **Hardware:** `UNVERIFIED ON HARDWARE`.
