@@ -39,3 +39,9 @@
 5. Preserve `GPIO_NUM_NC` defaults and `board_config.h` safety guards.
 6. Run host regression suites (Storage, Core, LwRB, IMU, Interface/OLED) and native ESP-IDF v5.4.4 builds.
 7. Update the recorded SHA in this file only after successful verification.
+
+## Phase 15F Upstream Reconciliation Checklist
+
+- [ ] Fetch and selectively reconcile Trialdy's actual source changes (`git fetch --no-tags trialdy`) against `3b734543416dc2e246be2548b594670d9e1427af`.
+- [ ] Preserve five-owner FreeRTOS topology, `GPIO_NUM_NC` defaults, `format_if_mount_failed == false`, and `blackbox_storage/` hardening.
+- [ ] Re-run host regression suites and ESP-IDF builds after reconciliation.

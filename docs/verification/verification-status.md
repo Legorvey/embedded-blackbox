@@ -1,4 +1,4 @@
-﻿# Status Verifikasi Kanonis (Phase 15E)
+﻿# Status Verifikasi Kanonis (Phase 15F)
 
 | Suite / Target | Perintah / Lokasi | Hasil | Catatan |
 |---|---|---|---|
@@ -14,3 +14,26 @@
 | **ESP-IDF v5.4.4 Safe Build** | `idf.py build` (default `GPIO_NUM_NC`) | **PASS (exit 0)** *(Phase 15E)* | Binary `831,488 B` (`total_size 831,368 B`), `DIRAM 191,787 / 341,760 B` (`56.12%`), `IRAM 16,383 / 16,384 B`, `0` project warnings; `core_fsm_task` + `storage_writer_task` linked, `capture_core_task` absent |
 | **ESP-IDF v5.4.4 Proposed Build** | `idf.py -DCMAKE_C_FLAGS="-DBB_PROFILE_TRIALDY_PROPOSED=1" build` | **PASS (exit 0)** *(Phase 15E)* | Binary `937,232 B`, `DIRAM 200,351 / 341,760 B` (`58.62%`), `IRAM 16,383 / 16,384 B`, `0` project warnings; `core_fsm_task`, `bmi_acq_task`, `mpu_acq_task`, `storage_writer_task`, `bb_storage_get_event_id_state` linked, `capture_core_task` absent; **UNVERIFIED ON HARDWARE** |
 | **Hardware Fisik & FreeRTOS Runtime** | — | **UNVERIFIED** | Belum ada flashing, uji fisik sensor/SD/OLED/SoftAP, atau pengukuran WCET/heap/stack HWM fisik |
+
+## Distinctions & Open Boundaries (Phase 15F)
+
+- **Canonical Host/Build Verification:** All host suites above (`PASS`, exit 0) and ESP-IDF v5.4.4 Safe (`831,488 B`) + Proposed/OLED-enabled (`937,232 B`, `BB_ENABLE_OLED=1`) builds are verified on `feat/monorepo` (`02160d3`).
+- **Trialdy-Reported Hardware Results:** Legacy `test_sd` / `test_hw` results reported by Trialdy apply to his pre-migration baseline (`3b73454`), **not** the canonical five-owner build.
+- **Pending Integrated Hardware Verification:** Full five-owner runtime on ESP32-S3 hardware is **UNVERIFIED**.
+- **Optional OLED Activation:** `BB_ENABLE_OLED` defaults to `0` (safe); `BB_PROFILE_TRIALDY_PROPOSED` enables `BB_ENABLE_OLED=1`.
+- **Unresolved MPU `WHO_AM_I` Compatibility:** Canonical driver enforces strict `0x68`; hardware variants returning `0x70`/`0x69` remain unresolved until hardware bring-up.
+- **Deferred Runtime Trigger Failover:** Boot-time trigger fallback (`TRIG_SPI`) is active; runtime failover between sensors is explicitly deferred.
+- **Ingestion Timestamp Semantics:** Sample timestamps use ingestion/scheduling epoch (`bb_sched_epoch_t`), not hardware FIFO timestamps.
+- **WCET & Resource Targets:** FreeRTOS stack/heap/WCET figures are design targets until measured on physical hardware.
+
+## Remaining Hardware Acceptance Checklist
+
+- [ ] Confirm validated SD module, power configuration, and microSD card.
+- [ ] Resolve MPU `WHO_AM_I` identity compatibility on target hardware.
+- [ ] Verify SoftAP discovery and HTTP access.
+- [ ] Verify both IMUs (MPU6050 I2C + BMI160 SPI), OLED, and SD on hardware.
+- [ ] Demonstrate full event capture, CSV CRC32, and HTTP download.
+- [ ] Verify reboot event ID continuity.
+- [ ] Exercise no-SD and controlled sensor-failure scenarios.
+- [ ] Test concurrent HTTP download during event capture.
+- [ ] Measure sampling rates, drops, write latency, minimum heap, and stack HWM.
