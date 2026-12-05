@@ -53,3 +53,14 @@
   - `blackbox_storage / test_blackbox_storage_host`: **10/11 PASS** (1 fail in `test_csv_serialization_and_crc32` line 539 due to `tdm64-1` GCC 4.9.2 MSVCRT `snprintf` small-buffer return value).
   - Obsolete Phase 15-only host tests (`test_contracts_host.c`, `test_core_fsm_host.c`, `test_bmi160_e2e_host.c`, `test_blackbox_interface_host.c`, `test_oled_ssd1306_host.c`, `test_mpu6050_i2c_host.c`, `test_bmi160_spi_host.c`) excluded from runner.
 - **Hardware Status:** `UNVERIFIED ON HARDWARE` (physical bring-up, runtime free heap, stack HWM, v474 SD on SPI2, IMUs, OLED, and Wi-Fi HTTP download pending).
+
+## Phase 16C — Final Reconciliation Checkpoint (2026-12-05)
+
+- **Host Regression (`tests/run_tests.ps1`, `-D__USE_MINGW_ANSI_STDIO=1`):** **PASS (exit 0)** across all 3 reconciled suites:
+  - `blackbox_core / test_lwrb`: **PASS**
+  - `blackbox_core / test_core`: **PASS**
+  - `blackbox_storage / test_blackbox_storage_host`: **11/11 PASS** (resolved `tdm64-1` GCC 4.9.2 MSVCRT `snprintf` `-1` truncation return in `test_csv_serialization_and_crc32:539`).
+- **Retired Phase 15 Host Coverage (Not Replaced):** `test_contracts_host.c`, `test_core_fsm_host.c`, `test_bmi160_e2e_host.c`, `test_blackbox_interface_host.c`, `test_oled_ssd1306_host.c`, `test_mpu6050_i2c_host.c`, and `test_bmi160_spi_host.c` remain excluded; peripheral/interface/FSM-to-storage E2E is **not** covered by host regression.
+- **Native Build Evidence (Reused from Phase 16B):** `16 MB` Flash, `8 MB` Octal PSRAM @ `80 MHz`, `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y`, Static D/IRAM `121,307 B` (35.5%), Image `939,460 B`.
+- **Stale `sdkconfig` Safeguard:** `sdkconfig` is git-ignored; verify `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y` and `CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y` before deployment builds, or delete `sdkconfig` and run `idf.py reconfigure` from `sdkconfig.defaults` (preserving any custom overrides).
+- **Hardware Status:** `UNVERIFIED ON HARDWARE` (physical acceptance with Trialdy pending).

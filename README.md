@@ -43,27 +43,25 @@ flowchart LR
 
 | Component | Path | Primary Author / Submitter | Role |
 |---|---|---|---|
-| **Core & LwRB** | `components/blackbox_core/` | **Trialdy** (`trialdy/main` `3b73454`) | Ring buffer, trigger FSM, FreeRTOS orchestration |
+| **Core & LwRB** | `components/blackbox_core/` | **Trialdy** (`trialdy/main` `7b51c38`) | Ring buffer, trigger FSM, FreeRTOS orchestration |
 | **Storage** | `components/blackbox_storage/` | **Aditya** (`e8e99b2`) | Atomic SD `.TMP`→`.CSV`, CRC32, reader-lease, `format_if_mount_failed=false` |
 | **IMU SPI (BMI160 / ADXL345 legacy)** | `components/blackbox_imu_spi/` | **Abraham** *(boundaries pending)* | Native BMI160 SPI3 driver + hardened ADXL345 legacy |
 | **IMU I2C (MPU6050)** | `components/blackbox_imu_i2c/` | **Dzikra** / **Abraham** | Hardened I2C driver adapted to Core |
 | **Interface & OLED** | `components/blackbox_interface/` | **Fakih** | Wi-Fi AP, bounded HTTP download, SSD1306 OLED, `bb_interface_set_led_gpio()` |
-| **Main & Board Config** | `main/` | **Trialdy** | `app_main`, `board_config.h` (`GPIO_NUM_NC` safe defaults) |
+| **Main & Board Config** | `main/` | **Trialdy** (`7b51c38`) | `app_main`, `app_tasks.h`, `app_mpu_task.c`, `app_bmi_task.c`, `app_storage_task.c`, `board_config.h` |
+| **Diagnostics (Independent)** | `test_sd/`, `test_hw/` | **Trialdy** (`7b51c38`) | Standalone SD & hardware bring-up projects (excluded from root build) |
 
 ---
 
 ## Build Instructions (ESP-IDF v5.4.4)
 
 ```powershell
-# 1. Safe Default Build (GPIO_NUM_NC, BB_ENABLE_OLED=0)
-idf.py -B build_safe build
-
-# 2. Isolated Compile/Link Verification Only (BUILD-TEST ONLY — DO NOT FLASH)
-idf.py -B build_enabled -DBB_BUILD_TEST_ENABLE_ALL=1 build
+# Reconciled ESP32-S3-WROOM-1-N16R8 Build (16 MB Flash, 8 MB Octal PSRAM @ 80 MHz)
+idf.py build
 ```
 
-> [!WARNING]
-> `BB_BUILD_TEST_ENABLE_ALL=1` is strictly for compile/link symbol verification. Never flash `build_enabled` to hardware until physical pinouts, 4 MB Flash / 2 MB app partition sizing, and electrical bring-up are verified.
+> [!IMPORTANT]
+> **Stale `sdkconfig` Safeguard:** `sdkconfig` is git-ignored. If a local `sdkconfig` exists with `4MB` Flash or `CONFIG_SPIRAM` unset, static D/IRAM will nearly overflow (`~325 KB`) instead of placing capture buffers in `.ext_ram.bss` (`121,307 B` D/IRAM, `939,460 B` image). Detect with `Select-String -Path sdkconfig -Pattern "CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY|CONFIG_ESPTOOLPY_FLASHSIZE_16MB"`; if missing, back up any custom overrides, remove `sdkconfig`, and run `idf.py reconfigure` (or `idf.py build`) to regenerate from `sdkconfig.defaults`. Physical hardware remains **UNVERIFIED ON HARDWARE**.
 
 ---
 
